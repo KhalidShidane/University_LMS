@@ -11,6 +11,7 @@ import { recordAudit } from '../services/auditLog.service.js'
 import { confirmEmailVerification, issueEmailVerification } from '../services/emailVerification.service.js'
 import { emailDeliveryAvailable } from '../services/email/email.service.js'
 import { completePasswordReset, requestPasswordReset } from '../services/passwordReset.service.js'
+import { changePassword as changeOwnPassword, confirmEmailChange, requestEmailChange } from '../services/accountChange.service.js'
 
 const safeUser = (user) => ({
   id: user._id,
@@ -243,4 +244,42 @@ export async function currentSession(req, res) {
   if (!user || !user.isActive) return res.status(401).json({ success: false, message: 'Your session is no longer active' })
   await populateProfile(user)
   return res.json({ success: true, user: safeUser(user) })
+}
+
+/** Signed-in user changes their own password (current password required). Other sessions end. */
+export async function changePassword(req, res) {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
+  const result = await changeOwnPassword(req.user._id, body.currentPassword, body.newPassword)
+  if (!result.ok) {
+    if (result.code === 'WRONG_PASSWORD') await recordAudit(req, { action: 'auth.password.change_failed', resourceType: 'user', resourceId: req.user._id })
+    return res.status(result.status).json({ success: false, code: result.code, message: result.message })
+  }
+  // Keep this browser signed in with the new session version.
+  createSessionCookie(res, result.user)
+  await recordAudit(req, { action: 'auth.password.changed', resourceType: 'user', resourceId: req.user._id })
+  return res.json({ success: true, message: 'Your password has been changed. Other devices were signed out.' })
+}
+
+/** Signed-in user asks to move their account to a new email; a link goes to the new address. */
+export async function requestOwnEmailChange(req, res) {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
+  const result = await requestEmailChange(req.user._id, body.currentPassword, body.newEmail)
+  if (!result.ok) return res.status(result.status).json({ success: false, code: result.code, message: result.message })
+  await recordAudit(req, { action: 'auth.email.change_requested', resourceType: 'user', resourceId: req.user._id })
+  return res.json({ success: true, message: result.message })
+}
+
+export async function confirmOwnEmailChange(req, res) {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : ''
+  const outcome = await confirmEmailChange(token)
+  if (outcome === 'changed') {
+    await recordAudit(req, { action: 'auth.email.changed', resourceType: 'authentication' })
+    return res.json({ success: true, status: 'changed', message: 'Your email address has been changed. Use the new address to sign in.' })
+  }
+  const messages = {
+    expired: 'This confirmation link has expired. Request the email change again from your profile.',
+    taken: 'Another account already uses this email address, so the change was cancelled.',
+    invalid: 'This confirmation link is invalid or has already been used.',
+  }
+  return res.status(400).json({ success: false, status: outcome, message: messages[outcome] || messages.invalid })
 }

@@ -69,6 +69,13 @@ const userSchema = new mongoose.Schema({
     expiresAt: { type: Date },
     requestedAt: { type: Date },
   },
+  // Email change: the new address is applied only after its owner opens the confirmation link.
+  emailChangeTokenHash: { type: String, select: false, default: undefined },
+  emailChange: {
+    newEmail: { type: String, lowercase: true, trim: true, maxlength: 254 },
+    expiresAt: { type: Date },
+    requestedAt: { type: Date },
+  },
   // Two-step verification (TOTP). Secrets are AES-256-GCM encrypted; recovery codes are hashes.
   twoFactor: {
     enabled: { type: Boolean },
@@ -102,7 +109,7 @@ const userSchema = new mongoose.Schema({
 }, {
   timestamps: true,
   versionKey: false,
-  toJSON: { transform(_document, record) { delete record.passwordHash; delete record.emailVerificationTokenHash; delete record.passwordResetTokenHash; return record } },
+  toJSON: { transform(_document, record) { delete record.passwordHash; delete record.emailVerificationTokenHash; delete record.passwordResetTokenHash; delete record.emailChangeTokenHash; return record } },
 })
 
 userSchema.index(
@@ -112,6 +119,10 @@ userSchema.index(
 userSchema.index(
   { passwordResetTokenHash: 1 },
   { unique: true, partialFilterExpression: { passwordResetTokenHash: { $type: 'string' } } },
+)
+userSchema.index(
+  { emailChangeTokenHash: 1 },
+  { unique: true, partialFilterExpression: { emailChangeTokenHash: { $type: 'string' } } },
 )
 userSchema.index(
   { emailVerificationTokenHash: 1 },

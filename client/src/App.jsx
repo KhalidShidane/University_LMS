@@ -7,6 +7,7 @@ import { LoadingScreen } from './components/ui/States.jsx'
 const AuthPage = lazy(() => import('./pages/auth/AuthPage.jsx'))
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage.jsx'))
 const ForgotPasswordPage = lazy(() => import('./pages/auth/PasswordResetPages.jsx').then((module) => ({ default: module.ForgotPasswordPage })))
+const ConfirmEmailChangePage = lazy(() => import('./pages/auth/ConfirmEmailChangePage.jsx'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/PasswordResetPages.jsx').then((module) => ({ default: module.ResetPasswordPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'))
 const AdminManagementPage = lazy(() => import('./pages/admin/AdminManagementPage.jsx'))
@@ -65,6 +66,8 @@ function AppRoutes() {
       <Route path="/verify-email" element={<Suspense fallback={fallback}><VerifyEmailPage /></Suspense>} />
       <Route path="/verify-email/:token" element={<Suspense fallback={fallback}><VerifyEmailPage /></Suspense>} />
       <Route path="/forgot-password" element={<Suspense fallback={fallback}><ForgotPasswordPage /></Suspense>} />
+      <Route path="/confirm-email/:token" element={<Suspense fallback={fallback}><ConfirmEmailChangePage /></Suspense>} />
+      <Route path="/confirm-email" element={<Suspense fallback={fallback}><ConfirmEmailChangePage /></Suspense>} />
       <Route path="/reset-password" element={<Suspense fallback={fallback}><ResetPasswordPage /></Suspense>} />
       <Route path="/reset-password/:token" element={<Suspense fallback={fallback}><ResetPasswordPage /></Suspense>} />
       <Route element={<GuestOnly />}>

@@ -3,7 +3,7 @@ import { disableTwoFactor, enableTwoFactor, regenerateRecoveryCodes, startTwoFac
 import asyncHandler from '../middleware/asyncHandler.js'
 import { requireAuth } from '../middleware/auth.middleware.js'
 import rateLimit from 'express-rate-limit'
-import { currentSession, forgotPassword, login, loginTwoFactor, logout, registerStudent, resendVerification, resetPassword, verifyEmail } from '../controllers/auth.controller.js'
+import { changePassword, confirmOwnEmailChange, currentSession, forgotPassword, login, loginTwoFactor, logout, registerStudent, requestOwnEmailChange, resendVerification, resetPassword, verifyEmail } from '../controllers/auth.controller.js'
 
 // A whole campus usually reaches the API from one public IP address, so per-IP limits stay
 // generous and the tight limits are per IP + account (email) instead.
@@ -41,6 +41,9 @@ const forgotLimiter = limiter(Number(process.env.PASSWORD_RESET_IP_LIMIT) || 5, 
 const forgotNetworkLimiter = limiter(100, 'Too many password reset requests from this network. Please wait 15 minutes and try again.')
 const resetLimiter = limiter(200, 'Too many password reset attempts. Please wait a few minutes and try again.')
 const twoFactorLimiter = limiter(20, 'Too many verification code attempts. Please wait 15 minutes and try again.')
+// Changes that need the current password: per signed-in account, so a stolen session cannot guess it.
+const accountChangeLimiter = limiter(Number(process.env.ACCOUNT_CHANGE_RATE_LIMIT) || 20, 'Too many attempts. Please wait 15 minutes and try again.', (req) => `account:${req.user?._id || req.ip}`)
+const confirmEmailLimiter = limiter(100, 'Too many attempts. Please wait a few minutes and try again.')
 
 const router = Router()
 router.post('/login', loginLimiter, asyncHandler(login))
@@ -55,6 +58,9 @@ router.post('/verify-email', verifyLimiter, asyncHandler(verifyEmail))
 router.post('/resend-verification', resendNetworkLimiter, resendLimiter, asyncHandler(resendVerification))
 router.post('/forgot-password', forgotNetworkLimiter, forgotLimiter, asyncHandler(forgotPassword))
 router.post('/reset-password', resetLimiter, asyncHandler(resetPassword))
+router.post('/change-password', requireAuth, accountChangeLimiter, asyncHandler(changePassword))
+router.post('/change-email', requireAuth, accountChangeLimiter, asyncHandler(requestOwnEmailChange))
+router.post('/confirm-email-change', confirmEmailLimiter, asyncHandler(confirmOwnEmailChange))
 router.post('/logout', requireAuth, asyncHandler(logout))
 router.get('/me', requireAuth, asyncHandler(currentSession))
 

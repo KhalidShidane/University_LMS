@@ -60,3 +60,33 @@ export function twoFactorChangedTemplate({ fullName, enabled, changedAt = new Da
   const text = [`Hello ${name},`, '', `${subject}. Changed on ${when(changedAt, timezone)}.`, `Wasn't you? Reset your password: ${forgotUrl}`].join('\n')
   return { subject, html, text }
 }
+
+export function emailChangeConfirmTemplate({ fullName, confirmUrl, expiresInMinutes }) {
+  const name = firstName(fullName)
+  const subject = 'Confirm your new Dersi email address'
+  const html = renderEmailLayout({
+    preheader: 'Confirm this address to finish changing the email on your Dersi account.',
+    heroIcon: ICONS.verify,
+    heading: 'Confirm your new email',
+    bodyHtml: `<p style="margin:0">Hello ${escapeHtml(name)}, you asked to use this address for your <strong>Dersi</strong> account. Click the button below to confirm it. Until you do, your account keeps its current email.</p>`,
+    action: { label: 'Confirm new email', url: confirmUrl },
+    highlight: { icon: ICONS.timer, text: `Expires in ${expiresInMinutes} minutes · single use` },
+    notes: [{ html: "<strong>Didn't ask for this?</strong><br>Ignore this email. Nothing changes unless the link is opened." }],
+  })
+  const text = [`Hello ${name},`, '', 'Confirm the new email address for your Dersi account:', '', confirmUrl, '', `This link expires in ${expiresInMinutes} minutes and can be used once.`, "Didn't ask for this? Ignore this email.", '', '— Dersi Learning Management System'].join('\n')
+  return { subject, html, text }
+}
+
+export function emailChangedNoticeTemplate({ fullName, newEmail, changedAt = new Date(), timezone, forgotUrl }) {
+  const name = firstName(fullName)
+  const subject = 'The email on your Dersi account was changed'
+  const html = renderEmailLayout({
+    preheader: 'Your Dersi account now uses a different email address.',
+    heroIcon: ICONS.shield,
+    heading: 'Your email was changed',
+    bodyHtml: `<p style="margin:0">Hello ${escapeHtml(name)}, on <strong>${escapeHtml(when(changedAt, timezone))}</strong> the email for your Dersi account was changed to <strong>${escapeHtml(newEmail)}</strong>. Sign-in and future emails now use that address.</p>`,
+    notes: [{ icon: ICONS.alert, html: `<strong>Wasn't you?</strong><br>Contact your university administrator immediately, and reset your password at <a href="${escapeHtml(forgotUrl)}" style="color:#1d4ed8">${escapeHtml(forgotUrl)}</a>.` }],
+  })
+  const text = [`Hello ${name},`, '', `The email for your Dersi account was changed to ${newEmail} on ${when(changedAt, timezone)}.`, "Wasn't you? Contact your administrator immediately.", '', '— Dersi Learning Management System'].join('\n')
+  return { subject, html, text }
+}
