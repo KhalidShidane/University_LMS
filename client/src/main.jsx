@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import App from './App.jsx'
 import './index.css'
 import './uiOverrides.css'
+import './styles/buttons.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

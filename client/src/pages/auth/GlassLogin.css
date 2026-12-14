@@ -1,0 +1,137 @@
+/* Glass sign-in screen: campus photo (or frosted glass) with floating translucent controls. */
+.glass-login {
+  --glass-fill: rgba(255, 255, 255, .14);
+  --glass-fill-strong: rgba(255, 255, 255, .22);
+  --glass-edge: rgba(255, 255, 255, .34);
+  --glass-text: #fff;
+  --glass-muted: rgba(255, 255, 255, .78);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  color: var(--glass-text);
+  background: #12324a;
+  font-family: inherit;
+}
+
+.glass-login-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(ellipse 42% 46% at 50% 50%, rgba(6, 20, 32, .5) 0%, rgba(6, 20, 32, .18) 70%, transparent 100%), linear-gradient(180deg, rgba(8, 24, 38, .42) 0%, rgba(8, 24, 38, .16) 38%, rgba(8, 24, 38, .52) 100%), url('/h1.avif');
+  background-position: center, center, center 54%;
+  background-size: cover;
+  transition: filter .5s ease, transform .5s ease;
+}
+.glass-login-glass .glass-login-backdrop {
+  transform: scale(1.12);
+  filter: blur(26px) saturate(1.35);
+}
+.glass-login-glass::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: '';
+  background:
+    radial-gradient(circle at 18% 22%, rgba(22, 163, 85, .45), transparent 42%),
+    radial-gradient(circle at 82% 78%, rgba(45, 171, 222, .45), transparent 45%),
+    rgba(9, 30, 44, .35);
+}
+
+/* Top bar */
+.glass-login-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 62px;
+  padding: 8px clamp(16px, 3vw, 30px);
+  border-bottom: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(10, 28, 42, .32);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+}
+.glass-login-brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
+.glass-login-brand img { width: 32px; height: 38px; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .3)); }
+.glass-login-brand span { display: grid; font-size: 17px; font-weight: 750; letter-spacing: -.3px; line-height: 1.15; }
+.glass-login-brand small { color: var(--glass-muted); font-size: 9px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
+.glass-login-tools { display: flex; align-items: center; gap: 14px; }
+.glass-segment { display: inline-flex; padding: 4px; gap: 2px; border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-fill); }
+.glass-segment button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--glass-muted); background: transparent; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+.glass-segment button:hover { color: #fff; }
+.glass-segment button.is-active { color: #13283a; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.glass-login-clock { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.glass-login-clock svg { color: #4ade80; }
+
+/* Centre column */
+.glass-login-stage { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; width: min(100% - 32px, 460px); margin: 0 auto; padding: 32px 0; text-align: center; }
+.glass-login-crest { width: 64px; height: 74px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .35)); }
+.glass-login-stage h1 { margin: 12px 0 4px; font-size: clamp(25px, 3.4vw, 30px); font-weight: 750; letter-spacing: -.6px; text-shadow: 0 2px 14px rgba(0, 0, 0, .4); }
+.glass-login-subtitle { margin: 0 0 24px; color: rgba(255, 255, 255, .92); font-weight: 550; font-size: 14px; text-shadow: 0 1px 8px rgba(0, 0, 0, .4); }
+
+.glass-login-form { display: grid; gap: 14px; width: 100%; }
+.glass-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 8px 0 22px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  color: var(--glass-muted);
+  background: linear-gradient(120deg, rgba(12, 32, 46, .46), rgba(12, 32, 46, .26));
+  box-shadow: 0 10px 30px rgba(4, 16, 26, .22), inset 0 1px 0 rgba(255, 255, 255, .3);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.glass-field:focus-within { border-color: rgba(255, 255, 255, .75); background: linear-gradient(120deg, rgba(12, 32, 46, .58), rgba(12, 32, 46, .36)); box-shadow: 0 0 0 4px rgba(255, 255, 255, .14), 0 12px 32px rgba(4, 16, 26, .28), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.glass-field > svg { flex: 0 0 auto; color: #fff; }
+.glass-field input { flex: 1; min-width: 0; height: 54px; padding: 0; border: 0; outline: 0; color: #fff; background: transparent; box-shadow: none; font: inherit; font-size: 16px; font-weight: 550; }
+.glass-field input::placeholder { color: rgba(255, 255, 255, .72); opacity: 1; }
+.glass-field input:-webkit-autofill { -webkit-text-fill-color: #fff; transition: background-color 9999s ease-in-out 0s; caret-color: #fff; }
+.glass-field-password { padding-right: 7px; }
+.glass-icon-button { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; border: 0; border-radius: 50%; color: rgba(255, 255, 255, .85); background: transparent; cursor: pointer; transition: background .2s, color .2s; }
+.glass-icon-button:hover { color: #fff; background: rgba(255, 255, 255, .14); }
+.glass-submit { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 50%; color: #fff; background: linear-gradient(135deg, #22c06c, #16a355 55%, #1793c4); box-shadow: 0 6px 18px rgba(22, 163, 85, .45), inset 0 1px 0 rgba(255, 255, 255, .4); cursor: pointer; transition: transform .18s, box-shadow .18s, filter .18s; }
+.glass-submit:hover:not(:disabled) { transform: translateX(2px) scale(1.05); box-shadow: 0 8px 24px rgba(22, 163, 85, .6), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.glass-submit:active:not(:disabled) { transform: scale(.95); }
+.glass-submit:disabled { cursor: progress; filter: saturate(.6); }
+.glass-spin { animation: glass-spin 1s linear infinite; }
+@keyframes glass-spin { to { transform: rotate(360deg); } }
+
+.glass-login-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 0; }
+.glass-switch { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; color: #fff; background: transparent; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.glass-switch-track { position: relative; width: 46px; height: 26px; flex: 0 0 46px; border: 1px solid var(--glass-edge); border-radius: 999px; background: rgba(255, 255, 255, .22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .2s, border-color .2s; }
+.glass-switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .2s ease; }
+.glass-switch.is-on .glass-switch-track { border-color: transparent; background: #16a355; }
+.glass-switch.is-on .glass-switch-thumb { transform: translateX(20px); }
+.glass-link { color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.glass-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.glass-switch:focus-visible,.glass-link:focus-visible,.glass-segment button:focus-visible,.glass-icon-button:focus-visible,.glass-submit:focus-visible,.glass-login-register a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.glass-login-register { margin: 26px 0 0; color: var(--glass-muted); font-size: 14px; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.glass-login-register a { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 8px 15px; border: 1px solid var(--glass-edge); border-radius: 999px; color: #fff; background: var(--glass-fill); font-weight: 700; text-decoration: none; text-shadow: none; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: background .2s; }
+.glass-login-register a:hover { background: var(--glass-fill-strong); }
+.glass-login-footer { padding: 0 16px 16px; color: rgba(255, 255, 255, .7); font-size: 12px; text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+.glass-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .glass-login-topbar { min-height: 56px; padding: 8px 12px; }
+  .glass-login-brand span { font-size: 15px; }
+  .glass-login-brand small { display: none; }
+  .glass-login-tools { gap: 8px; }
+  .glass-segment button { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .glass-segment button svg,.glass-login-clock { display: none; }
+  .glass-login-stage { padding: 24px 0; }
+  .glass-login-options { flex-wrap: wrap; }
+  .glass-switch,.glass-link { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-login-backdrop,.glass-submit,.glass-switch-thumb { transition: none; }
+  .glass-spin { animation-duration: 3s; }
+}

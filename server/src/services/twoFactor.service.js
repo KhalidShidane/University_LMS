@@ -111,8 +111,8 @@ export function findRecoveryCode(hashes, code) {
 }
 
 // Short-lived token proving the password step succeeded; required for the code step.
-export function issueChallenge(user) {
-  return jwt.sign({ sub: String(user._id), ver: Number(user.sessionVersion) || 0, purpose: '2fa' }, process.env.JWT_SECRET, { expiresIn: '5m', issuer: 'university-lms' })
+export function issueChallenge(user, { remember = true } = {}) {
+  return jwt.sign({ sub: String(user._id), ver: Number(user.sessionVersion) || 0, purpose: '2fa', rem: remember ? 1 : 0 }, process.env.JWT_SECRET, { expiresIn: '5m', issuer: 'university-lms' })
 }
 
 export function readChallenge(token) {

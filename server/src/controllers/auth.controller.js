@@ -98,6 +98,8 @@ export async function login(req, res) {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
   const email = String(body.email || '').trim().toLowerCase()
   const password = typeof body.password === 'string' ? body.password : ''
+  // "Keep me signed in": only an explicit false gives a browser-session cookie.
+  const remember = body.remember !== false
   if (!email || !password) return res.status(400).json({ success: false, message: 'Email and password are required' })
 
   const user = await User.findOne({ email }).select('+passwordHash +sessionVersion').exec()
@@ -123,11 +125,11 @@ export async function login(req, res) {
   // Two-step verification: the password is right, but the session starts only after the code step.
   if (user.twoFactor?.enabled) {
     await recordAudit(req, { action: 'auth.login.2fa_challenge', resourceType: 'user', resourceId: user._id })
-    return res.json({ success: true, twoFactorRequired: true, challengeToken: issueChallenge(user), message: 'Enter the 6-digit code from your authenticator app.' })
+    return res.json({ success: true, twoFactorRequired: true, challengeToken: issueChallenge(user, { remember }), message: 'Enter the 6-digit code from your authenticator app.' })
   }
   await clearFailedLogins(user)
   await populateProfile(user)
-  createSessionCookie(res, user)
+  createSessionCookie(res, user, { persistent: remember })
   await recordAudit(req, { action: 'auth.login.succeeded', resourceType: 'user', resourceId: user._id, metadata: { role: user.role } })
   return res.json({ success: true, user: safeUser(user) })
 }
@@ -168,7 +170,7 @@ export async function loginTwoFactor(req, res) {
   }
   await clearFailedLogins(user)
   await populateProfile(user)
-  createSessionCookie(res, user)
+  createSessionCookie(res, user, { persistent: challenge.rem !== 0 })
   await recordAudit(req, { action: usedRecovery ? 'auth.login.2fa_recovery_used' : 'auth.login.succeeded', resourceType: 'user', resourceId: user._id, metadata: { role: user.role, twoFactor: true } })
   return res.json({ success: true, user: safeUser(user), ...(usedRecovery ? { recoveryCodesLeft: Math.max(0, (user.twoFactor.recoveryCodes?.length || 1) - 1) } : {}) })
 }
@@ -255,7 +257,7 @@ export async function changePassword(req, res) {
     return res.status(result.status).json({ success: false, code: result.code, message: result.message })
   }
   // Keep this browser signed in with the new session version.
-  createSessionCookie(res, result.user)
+  createSessionCookie(res, result.user, { persistent: req.sessionPersistent !== false })
   await recordAudit(req, { action: 'auth.password.changed', resourceType: 'user', resourceId: req.user._id })
   return res.json({ success: true, message: 'Your password has been changed. Other devices were signed out.' })
 }

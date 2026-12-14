@@ -30,9 +30,15 @@ export function sessionCookieOptions() {
   }
 }
 
-export function createSessionCookie(res, user) {
-  const token = jwt.sign({ sub: String(user._id), ver: Number(user.sessionVersion) || 0 }, jwtSecret(), { expiresIn: process.env.JWT_EXPIRES_IN || '12h', issuer: 'university-lms' })
-  res.cookie('lms_session', token, sessionCookieOptions())
+/**
+ * persistent: true keeps the cookie after the browser closes ("Keep me signed in");
+ * false makes it a browser-session cookie. The token itself always expires after JWT_EXPIRES_IN.
+ */
+export function createSessionCookie(res, user, { persistent = true } = {}) {
+  const token = jwt.sign({ sub: String(user._id), ver: Number(user.sessionVersion) || 0, rem: persistent ? 1 : 0 }, jwtSecret(), { expiresIn: process.env.JWT_EXPIRES_IN || '12h', issuer: 'university-lms' })
+  const options = sessionCookieOptions()
+  if (!persistent) delete options.maxAge
+  res.cookie('lms_session', token, options)
 }
 
 /** User id from a valid session cookie (signature checked, no database call), or null. */
@@ -72,6 +78,7 @@ export async function requireAuth(req, res, next) {
     }
 
     req.user = user
+    req.sessionPersistent = payload.rem !== 0
     return next()
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {

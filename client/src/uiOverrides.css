@@ -153,3 +153,6 @@ img, video, canvas, svg { max-width: 100%; }
   .modal-backdrop > section, .modal-backdrop > .panel { width: min(100%, calc(100vw - 24px)) !important; max-height: calc(100vh - 24px); overflow-y: auto; }
   .app-footer { flex-wrap: wrap; gap: 6px; padding-left: 14px; padding-right: 14px; }
 }
+
+/* Account security forms: keep inputs a readable width on wide screens. */
+.account-security-panel .two-factor-setup { max-width: 520px; }

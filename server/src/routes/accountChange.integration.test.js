@@ -39,6 +39,12 @@ test('signed-in users change their own password and email (confirmed by link)', 
       return response.status === 200 ? response.headers.get('set-cookie').split(';')[0] : null
     }
 
+    // "Keep me signed in": unchecked gives a browser-session cookie, checked a persistent one.
+    const sessionOnly = (await post('/auth/login', { email: 'hodan@example.edu', password: 'OldPassword123', remember: false })).headers.get('set-cookie')
+    assert.doesNotMatch(sessionOnly, /Max-Age|Expires/i)
+    const remembered = (await post('/auth/login', { email: 'hodan@example.edu', password: 'OldPassword123', remember: true })).headers.get('set-cookie')
+    assert.match(remembered, /Max-Age=\d+/i)
+
     // Change password: needs a session and the right current password.
     const deviceA = await login('hodan@example.edu', 'OldPassword123')
     const deviceB = await login('hodan@example.edu', 'OldPassword123')

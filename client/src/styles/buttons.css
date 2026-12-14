@@ -1,0 +1,93 @@
+/* Button system (loaded last): one consistent, pill-shaped look for every button in the app.
+   Sizes set by page-specific rules still apply; this file owns shape, colour and interaction. */
+:root {
+  --btn-radius: 999px;
+  --btn-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+  --btn-primary-bg: linear-gradient(135deg, #22c06c 0%, var(--primary) 52%, #12925a 100%);
+  --btn-primary-bg-hover: linear-gradient(135deg, #2bd07a 0%, #19b05d 52%, #0f8450 100%);
+}
+:root[data-theme='dark'] {
+  --btn-primary-bg: linear-gradient(135deg, #2bd07a 0%, var(--primary) 55%, #16a355 100%);
+  --btn-primary-bg-hover: linear-gradient(135deg, #3ddc88 0%, #27c873 55%, #19b05d 100%);
+}
+
+:is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action) {
+  gap: 7px;
+  border-radius: var(--btn-radius);
+  font-weight: 650;
+  letter-spacing: .1px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .12s ease, filter .18s ease;
+}
+:is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action) svg { flex: 0 0 auto; }
+
+.button-primary {
+  padding-inline: 18px;
+  border: 1px solid color-mix(in srgb, var(--primary) 70%, #fff);
+  color: #fff;
+  background: var(--btn-primary-bg);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+.button-primary:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover);
+  box-shadow: 0 9px 22px color-mix(in srgb, var(--primary) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, .32);
+  transform: translateY(-1px);
+}
+
+.button-secondary {
+  padding-inline: 16px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+}
+.button-secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--line-strong));
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+  transform: translateY(-1px);
+}
+:root[data-theme='dark'] .button-secondary:hover:not(:disabled) { color: var(--primary); }
+
+.button-quiet { padding-inline: 12px; border: 1px solid transparent; }
+.button-quiet:hover:not(:disabled) { color: var(--primary-strong); background: var(--primary-soft); }
+:root[data-theme='dark'] .button-quiet:hover:not(:disabled) { color: var(--primary); }
+
+.link-button { padding: 6px 10px; }
+.link-button:hover:not(:disabled) { color: var(--primary-strong); background: var(--primary-soft); }
+
+.table-action { padding: 6px 11px; border: 1px solid var(--line); background: var(--surface-2); }
+.table-action:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 50%, var(--line)); color: var(--primary-strong); background: var(--primary-soft); }
+
+.icon-button { border-radius: 50%; transition: background .18s ease, color .18s ease, transform .12s ease; }
+.icon-button:hover:not(:disabled) { color: var(--primary-strong); background: var(--primary-soft); }
+:root[data-theme='dark'] .icon-button:hover:not(:disabled) { color: var(--primary); }
+
+/* Danger variants keep their meaning. */
+:is(.button-secondary,.button-quiet,.table-action).danger-text:hover:not(:disabled),
+:is(.button-secondary,.button-quiet,.table-action,.icon-button).danger-icon:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+/* Press, keyboard focus and disabled states for all of them. */
+:is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action,.icon-button):active:not(:disabled) { transform: translateY(0) scale(.97); }
+:is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action,.icon-button):focus-visible { outline: none; box-shadow: var(--btn-ring); }
+.button-primary:focus-visible { box-shadow: var(--btn-ring), 0 6px 16px color-mix(in srgb, var(--primary) 30%, transparent); }
+:is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action,.icon-button):disabled {
+  cursor: not-allowed;
+  opacity: .55;
+  transform: none;
+  box-shadow: none;
+  filter: saturate(.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action,.icon-button) { transition: none; }
+  :is(.button-primary,.button-secondary,.button-quiet,.link-button,.table-action,.icon-button):hover { transform: none; }
+}

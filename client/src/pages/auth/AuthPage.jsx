@@ -7,6 +7,7 @@ import api, { apiErrorMessage } from '../../services/api.js'
 import { PageLoading } from '../../components/ui/States.jsx'
 import './AuthPage.css'
 import TwoFactorLoginStep from './TwoFactorLoginStep.jsx'
+import GlassLogin from './GlassLogin.jsx'
 
 export default function AuthPage({ mode }) {
   const isRegister = mode === 'register'
@@ -32,8 +33,8 @@ export default function AuthPage({ mode }) {
         : { ...current, [field]: value })
   }
 
-  async function submit(event) {
-    event.preventDefault()
+  async function submit(event, { remember = false } = {}) {
+    event?.preventDefault()
     setBusy(true)
     try {
       if (isRegister) {
@@ -41,7 +42,7 @@ export default function AuthPage({ mode }) {
         toast.success(result.emailSent ? 'Account created. Check your email to verify it.' : 'Account created')
         navigate('/verify-email', { replace: true, state: { email: form.email.trim(), emailSent: result.emailSent } })
       } else {
-        const result = await login({ email: form.email, password: form.password })
+        const result = await login({ email: form.email, password: form.password, remember })
         if (result.twoFactorRequired) { setChallenge(result.challengeToken); return }
         toast.success(`Welcome back, ${result.user.fullName.split(' ')[0]}`)
         navigate(location.state?.from?.pathname || '/app/dashboard', { replace: true })
@@ -62,6 +63,8 @@ export default function AuthPage({ mode }) {
   if (challenge) {
     return <TwoFactorLoginStep challengeToken={challenge} completeTwoFactor={completeTwoFactor} onCancel={() => setChallenge('')} onSignedIn={(user) => { toast.success(`Welcome back, ${user.fullName.split(' ')[0]}`); navigate(location.state?.from?.pathname || '/app/dashboard', { replace: true }) }} />
   }
+
+  if (!isRegister) return <GlassLogin form={form} update={update} busy={busy} onSubmit={(settings) => submit(null, settings)} />
 
   const classes = options?.classes || []
   const departments = (options?.departments || []).filter((item) => String(item.faculty) === form.faculty)
