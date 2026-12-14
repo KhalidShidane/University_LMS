@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CheckCircle2, Clock3, LockKeyhole, XCircle } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Clock3, LoaderCircle, XCircle } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api, { apiErrorMessage } from '../../services/api.js'
-import './AuthPage.css'
+import GlassCardPage from './GlassCard.jsx'
 
 export default function ConfirmEmailChangePage() {
   const { token = '' } = useParams()
@@ -21,28 +21,13 @@ export default function ConfirmEmailChangePage() {
   }, [token])
 
   const content = {
-    working: { icon: <Clock3 size={26} />, title: 'Confirming your new email…', text: 'Please wait a moment.' },
-    changed: { icon: <CheckCircle2 size={26} />, title: 'Email changed', text: message },
-    expired: { icon: <Clock3 size={26} />, title: 'Link expired', text: message },
-    invalid: { icon: <XCircle size={26} />, title: 'Link not valid', text: message },
+    working: { icon: <LoaderCircle size={30} className="glass-spin" />, tone: '', title: 'Confirming your new email…', text: 'Please wait a moment.' },
+    changed: { icon: <CheckCircle2 size={30} />, tone: 'success', title: 'Email changed', text: message },
+    expired: { icon: <Clock3 size={30} />, tone: 'warning', title: 'Link expired', text: message },
+    invalid: { icon: <XCircle size={30} />, tone: 'error', title: 'Link not valid', text: message },
   }[status]
 
-  return (
-    <main className="auth-screen auth-screen-login">
-      <header className="auth-topbar">
-        <Link className="auth-wordmark" to="/" aria-label="Learning Management System home"><img className="auth-brand-logo" src="/logo.png" alt="" /><span>Hormuud University<small>LEARNING MANAGEMENT SYSTEM</small></span></Link>
-      </header>
-      <section className="auth-stage" aria-labelledby="confirm-email-title">
-        <div className="auth-card verify-email-card" aria-live="polite">
-          <div className="auth-login-card-heading">
-            <span className={`verify-email-icon verify-email-${status === 'changed' ? 'verified' : status === 'working' ? 'verifying' : status}`}>{content.icon}</span>
-            <h1 id="confirm-email-title">{content.title}</h1>
-            <p>{content.text}</p>
-          </div>
-          {status !== 'working' && <Link className="button-primary auth-submit" to="/login">Go to sign in <ArrowRight size={17} /></Link>}
-        </div>
-        <div className="auth-trust-note"><LockKeyhole size={14} /><span>Confirmation links expire and can only be used once.</span></div>
-      </section>
-    </main>
-  )
+  return <GlassCardPage titleId="confirm-email-title" icon={content.icon} tone={content.tone} title={content.title} text={content.text} note="Confirmation links expire and can only be used once.">
+    {status !== 'working' && <Link className="glass-wide-submit" to="/login">Go to sign in <ArrowRight size={18} /></Link>}
+  </GlassCardPage>
 }

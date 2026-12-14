@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CheckCircle2, Clock3, LockKeyhole, Mail, MailCheck, XCircle } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Clock3, LoaderCircle, Mail, MailCheck, XCircle } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import api, { apiErrorMessage } from '../../services/api.js'
-import './AuthPage.css'
+import GlassCardPage from './GlassCard.jsx'
 
 const RESEND_COOLDOWN_SECONDS = 60
 
@@ -32,13 +32,13 @@ export default function VerifyEmailPage() {
 
   const state = location.state || {}
   const content = {
-    verifying: { icon: <Clock3 size={26} />, title: 'Verifying your email…', text: 'Please wait a moment.' },
-    verified: { icon: <CheckCircle2 size={26} />, title: 'Email verified', text: message || 'Your email address is verified. You can now sign in.' },
-    expired: { icon: <Clock3 size={26} />, title: 'Link expired', text: message },
-    invalid: { icon: <XCircle size={26} />, title: 'Link not valid', text: message },
-    error: { icon: <XCircle size={26} />, title: 'Verification failed', text: message },
+    verifying: { icon: <LoaderCircle size={30} className="glass-spin" />, title: 'Verifying your email…', text: 'Please wait a moment.' },
+    verified: { icon: <CheckCircle2 size={30} />, title: 'Email verified', text: message || 'Your email address is verified. You can now sign in.' },
+    expired: { icon: <Clock3 size={30} />, title: 'Link expired', text: message },
+    invalid: { icon: <XCircle size={30} />, title: 'Link not valid', text: message },
+    error: { icon: <XCircle size={30} />, title: 'Verification failed', text: message },
     pending: {
-      icon: <MailCheck size={26} />,
+      icon: <MailCheck size={30} />,
       title: 'Check your email',
       text: state.reason === 'login'
         ? 'Your email address has not been verified yet. Open the verification link we sent you, or request a new one below.'
@@ -48,25 +48,12 @@ export default function VerifyEmailPage() {
     },
   }[status]
 
+  const tone = { verified: 'success', expired: 'warning', invalid: 'error', error: 'error' }[status] || ''
   return (
-    <main className="auth-screen auth-screen-login">
-      <header className="auth-topbar">
-        <Link className="auth-wordmark" to="/" aria-label="Learning Management System home"><img className="auth-brand-logo" src="/logo.png" alt="" /><span>Hormuud University<small>LEARNING MANAGEMENT SYSTEM</small></span></Link>
-        <div className="auth-switch-prompt">Already verified? <Link to="/login">Sign in<ArrowRight size={14} /></Link></div>
-      </header>
-      <section className="auth-stage" aria-labelledby="verify-title">
-        <div className="auth-card verify-email-card" aria-live="polite">
-          <div className="auth-login-card-heading">
-            <span className={`verify-email-icon verify-email-${status}`}>{content.icon}</span>
-            <h1 id="verify-title">{content.title}</h1>
-            <p>{content.text}</p>
-          </div>
-          {status === 'verified' && <Link className="button-primary auth-submit" to="/login">Sign in to your account <ArrowRight size={17} /></Link>}
-          {['pending', 'expired', 'invalid', 'error'].includes(status) && <ResendForm initialEmail={state.email || ''} />}
-        </div>
-        <div className="auth-trust-note"><LockKeyhole size={14} /><span>Verification links expire and can only be used once.</span></div>
-      </section>
-    </main>
+    <GlassCardPage titleId="verify-title" icon={content.icon} tone={tone} title={content.title} text={content.text} note="Verification links expire and can only be used once." footerLink={{ prompt: 'Already verified?', to: '/login', label: 'Sign in' }}>
+      {status === 'verified' && <Link className="glass-wide-submit" to="/login">Sign in to your account <ArrowRight size={18} /></Link>}
+      {['pending', 'expired', 'invalid', 'error'].includes(status) && <ResendForm initialEmail={state.email || ''} />}
+    </GlassCardPage>
   )
 }
 
@@ -96,9 +83,11 @@ function ResendForm({ initialEmail }) {
     }
   }
 
-  return <form className="auth-form auth-form-card verify-resend-form" onSubmit={submit}>
-    <label className="auth-field"><span className="auth-field-label">Resend verification email</span><span className="auth-input-wrap"><Mail size={17} /><input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Your registered email" /></span></label>
-    {notice.text && <p role={notice.type === 'error' ? 'alert' : 'status'} className={notice.type === 'error' ? 'inline-error' : 'auth-form-hint'}>{notice.text}</p>}
-    <button className="button-primary auth-submit" type="submit" disabled={busy || cooldown > 0}>{busy ? 'Sending…' : cooldown ? `Resend available in ${cooldown}s` : 'Send verification email'} {!busy && !cooldown && <ArrowRight size={17} />}</button>
+  return <form className="glass-form" onSubmit={submit}>
+    <label className="glass-label">Resend verification email
+      <span className="glass-field"><Mail size={18} aria-hidden="true" /><input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Your registered email" /></span>
+    </label>
+    {notice.text && <p role={notice.type === 'error' ? 'alert' : 'status'} className={notice.type === 'error' ? 'glass-error' : 'glass-success'}>{notice.text}</p>}
+    <button className="glass-wide-submit" type="submit" disabled={busy || cooldown > 0}>{busy ? <><LoaderCircle size={18} className="glass-spin" />Sending…</> : cooldown ? `Resend available in ${cooldown}s` : <>Send verification email <ArrowRight size={18} /></>}</button>
   </form>
 }

@@ -219,3 +219,67 @@
   .glass-register-form { grid-template-columns: 1fr; }
   .glass-panel { padding: 18px 14px; border-radius: 22px; }
 }
+
+/* ---------- Secondary auth screens (forgot/reset password, verify email, two-step) ---------- */
+.glass-card-stage { width: min(100% - 32px, 480px); }
+.glass-card-stage .glass-login-subtitle { max-width: 420px; line-height: 1.55; }
+.glass-card-stage .glass-panel { padding: 22px; }
+.glass-badge {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 4px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(140deg, rgba(255, 255, 255, .32), rgba(255, 255, 255, .1));
+  box-shadow: 0 14px 34px rgba(3, 14, 24, .3), inset 0 1px 0 rgba(255, 255, 255, .45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.glass-badge-success { color: #bbf7d0; background: linear-gradient(140deg, rgba(34, 192, 108, .55), rgba(22, 163, 85, .25)); }
+.glass-badge-warning { color: #fde68a; background: linear-gradient(140deg, rgba(245, 158, 11, .5), rgba(180, 83, 9, .22)); }
+.glass-badge-error { color: #fecaca; background: linear-gradient(140deg, rgba(239, 68, 68, .5), rgba(185, 28, 28, .22)); }
+.glass-form { display: grid; gap: 14px; }
+.glass-card-page .glass-field { min-height: 52px; padding-left: 18px; }
+.glass-card-page .glass-field input { height: 50px; font-size: 15px; }
+.glass-card-page .glass-field-password { padding-right: 6px; }
+.glass-code-input { letter-spacing: 8px; font-size: 22px !important; font-weight: 750 !important; text-align: center; }
+a.glass-wide-submit { width: 100%; text-decoration: none; }
+.glass-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(255, 255, 255, .08);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, transform .12s;
+}
+.glass-ghost:hover:not(:disabled) { border-color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .16); }
+.glass-ghost:active:not(:disabled) { transform: scale(.98); }
+.glass-ghost:disabled { cursor: not-allowed; opacity: .6; }
+.glass-ghost:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.glass-error,.glass-success {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+.glass-error { border: 1px solid rgba(248, 113, 113, .6); color: #fecaca; background: rgba(127, 29, 29, .4); }
+.glass-success { border: 1px solid rgba(74, 222, 128, .55); color: #bbf7d0; background: rgba(20, 83, 45, .42); }
+.glass-trust { display: block; max-width: 420px; line-height: 1.5; margin: 16px 0 0; color: rgba(255, 255, 255, .78); font-size: 12.5px; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+.glass-trust svg { margin-right: 6px; vertical-align: -2px; color: #4ade80; }
+.glass-card-page .glass-login-register { margin-top: 14px; }
