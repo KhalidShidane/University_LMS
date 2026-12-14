@@ -135,3 +135,87 @@
   .glass-login-backdrop,.glass-submit,.glass-switch-thumb { transition: none; }
   .glass-spin { animation-duration: 3s; }
 }
+
+/* Smaller photo on phones (about a third of the desktop file). */
+@media (max-width: 700px) {
+  .glass-login-backdrop { background-image: radial-gradient(ellipse 60% 46% at 50% 50%, rgba(6, 20, 32, .5) 0%, rgba(6, 20, 32, .18) 70%, transparent 100%), linear-gradient(180deg, rgba(8, 24, 38, .42) 0%, rgba(8, 24, 38, .16) 38%, rgba(8, 24, 38, .52) 100%), url('/h1-mobile.avif'); }
+}
+
+/* ---------- Registration (same glass look, larger form) ---------- */
+.glass-register-stage { width: min(100% - 32px, 820px); padding: 26px 0 22px; }
+.glass-register .glass-login-crest { width: 52px; height: 60px; }
+.glass-kicker { margin-top: 10px; color: #86efac; font-size: 11px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.glass-register-stage h1 { margin-top: 6px; }
+.glass-register-stage .glass-login-subtitle { margin-bottom: 20px; }
+.glass-panel {
+  width: 100%;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, .26);
+  border-radius: 26px;
+  background: linear-gradient(140deg, rgba(10, 30, 44, .5), rgba(10, 30, 44, .3));
+  box-shadow: 0 24px 60px rgba(3, 14, 24, .35), inset 0 1px 0 rgba(255, 255, 255, .18);
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  text-align: left;
+}
+.glass-register-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.glass-span-2 { grid-column: 1 / -1; }
+.glass-label { display: grid; gap: 7px; color: rgba(255, 255, 255, .9); font-size: 13px; font-weight: 650; }
+.glass-register .glass-field { min-height: 50px; padding-left: 18px; gap: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); }
+.glass-register .glass-field input { height: 48px; font-size: 15px; }
+.glass-register .glass-field-password { padding-right: 6px; }
+.glass-field select {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  min-height: 0;
+  padding-left: 0 !important;
+  padding-right: 28px !important;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-position: right 12px center !important;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  text-align: left;
+  text-align-last: left;
+}
+.glass-field select:hover:not(:disabled) { border: 0; }
+.glass-field select:focus,.glass-field select:focus-visible { border: 0 !important; box-shadow: none !important; }
+.glass-field select:disabled { color: rgba(255, 255, 255, .55); opacity: 1; }
+.glass-field select option { color: #13283a; background: #fff; }
+.glass-field:has(select:disabled) { opacity: .7; }
+.glass-notice { margin: 0; padding: 11px 16px; border: 1px solid rgba(251, 191, 36, .55); border-radius: 16px; color: #fde68a; background: rgba(120, 80, 0, .35); font-size: 13px; line-height: 1.5; }
+.glass-wide-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 52px;
+  margin-top: 4px;
+  border: 1px solid rgba(255, 255, 255, .5);
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(120deg, #22c06c, #16a355 50%, #1793c4);
+  box-shadow: 0 10px 26px rgba(22, 163, 85, .42), inset 0 1px 0 rgba(255, 255, 255, .38);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .18s, filter .18s;
+}
+.glass-wide-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(22, 163, 85, .55), inset 0 1px 0 rgba(255, 255, 255, .42); }
+.glass-wide-submit:active:not(:disabled) { transform: scale(.98); }
+.glass-wide-submit:disabled { cursor: not-allowed; filter: saturate(.45); opacity: .7; }
+.glass-wide-submit:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.glass-note { margin: 0; color: rgba(255, 255, 255, .75); font-size: 12px; text-align: center; }
+.glass-loading { display: grid; justify-items: center; gap: 10px; padding: 40px 0; color: rgba(255, 255, 255, .85); font-size: 14px; }
+.glass-register .glass-login-register { margin-top: 18px; }
+
+@media (max-width: 700px) {
+  .glass-register-form { grid-template-columns: 1fr; }
+  .glass-panel { padding: 18px 14px; border-radius: 22px; }
+}

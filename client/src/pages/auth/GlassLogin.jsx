@@ -18,19 +18,14 @@ function useClock() {
 const readSetting = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback } catch { return fallback } }
 const saveSetting = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode */ } }
 
-/** Sign-in screen: campus photo (or frosted glass) backdrop with floating glass controls. */
-export default function GlassLogin({ form, update, busy, onSubmit }) {
-  const [showPassword, setShowPassword] = useState(false)
+/** Shared glass page: campus photo (or frosted glass) backdrop, top bar with background switch and clock. */
+export function GlassShell({ className = '', children }) {
   const [backdrop, setBackdrop] = useState(() => (readSetting(BACKDROP_KEY, 'photo') === 'glass' ? 'glass' : 'photo'))
-  const [remember, setRemember] = useState(() => readSetting(REMEMBER_KEY, '0') === '1')
   const time = useClock()
-
   function chooseBackdrop(value) { setBackdrop(value); saveSetting(BACKDROP_KEY, value) }
-  function toggleRemember() { setRemember((value) => { saveSetting(REMEMBER_KEY, value ? '0' : '1'); return !value }) }
-  function submit(event) { event.preventDefault(); onSubmit({ remember }) }
 
   return (
-    <main className={`glass-login glass-login-${backdrop}`}>
+    <main className={`glass-login glass-login-${backdrop} ${className}`}>
       <div className="glass-login-backdrop" aria-hidden="true" />
 
       <header className="glass-login-topbar">
@@ -47,6 +42,23 @@ export default function GlassLogin({ form, update, busy, onSubmit }) {
         </div>
       </header>
 
+      {children}
+
+      <footer className="glass-login-footer">© {new Date().getFullYear()} Hormuud University · Secure university access</footer>
+    </main>
+  )
+}
+
+/** Sign-in screen with floating glass controls. */
+export default function GlassLogin({ form, update, busy, onSubmit }) {
+  const [showPassword, setShowPassword] = useState(false)
+  const [remember, setRemember] = useState(() => readSetting(REMEMBER_KEY, '0') === '1')
+
+  function toggleRemember() { setRemember((value) => { saveSetting(REMEMBER_KEY, value ? '0' : '1'); return !value }) }
+  function submit(event) { event.preventDefault(); onSubmit({ remember }) }
+
+  return (
+    <GlassShell>
       <section className="glass-login-stage" aria-labelledby="glass-login-title">
         <img className="glass-login-crest" src="/logo.png" alt="Hormuud University logo" />
         <h1 id="glass-login-title">Learning Portal</h1>
@@ -74,8 +86,6 @@ export default function GlassLogin({ form, update, busy, onSubmit }) {
 
         <p className="glass-login-register">New to your class? <Link to="/register">Create account <ArrowRight size={14} /></Link></p>
       </section>
-
-      <footer className="glass-login-footer">© {new Date().getFullYear()} Hormuud University · Secure university access</footer>
-    </main>
+    </GlassShell>
   )
 }

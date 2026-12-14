@@ -2,7 +2,7 @@
 // - Build assets (/assets/*, fingerprinted): cache-first (they never change).
 // - Pages: network-first, falling back to the cached app shell when offline.
 // - API (/api/*) and anything not GET: never cached (always live, never stale private data).
-const VERSION = 'hu-lms-v1'
+const VERSION = 'hu-lms-v2'
 const SHELL = ['/', '/index.html', '/logo.png', '/icons/icon-192.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
