@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import Class from './Class.js'
 import Lesson from './Lesson.js'
 import { getExistingReferences } from '../services/referenceValidation.service.js'
@@ -38,5 +39,6 @@ assignmentSchema.pre('validate', async function validateReferences() {
 
 assignmentSchema.index({ class: 1, status: 1, dueDate: 1 })
 
+registerCacheInvalidation(assignmentSchema)
 const Assignment = mongoose.models.Assignment || mongoose.model('Assignment', assignmentSchema)
 export default Assignment

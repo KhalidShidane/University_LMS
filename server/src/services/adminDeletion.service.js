@@ -1,4 +1,6 @@
 import mongoose from 'mongoose'
+import { clearCache } from './cache.service.js'
+import { removeCourseZips } from './courseZipCache.service.js'
 import Faculty from '../models/Faculty.js'
 import Department from '../models/Department.js'
 import Class from '../models/Class.js'
@@ -120,6 +122,7 @@ async function removeClasses(classIds) {
   await removeQuizzes(quizzes)
   await Promise.all(courses.map((course) => course.coverImage?.storedName ? deleteLessonFile(course.coverImage.storedName) : Promise.resolve()))
   await Course.collection.deleteMany({ _id: { $in: courseIds } })
+  await removeCourseZips(courseIds)
   const conversations = await Conversation.find({ classId: { $in: ids } }).select('_id').lean()
   const conversationIds = conversations.map((conversation) => conversation._id)
   if (conversationIds.length) {
@@ -129,7 +132,16 @@ async function removeClasses(classIds) {
   await Class.collection.deleteMany({ _id: { $in: ids } })
 }
 
+// Raw collection deletes skip Mongoose hooks, so the shared read cache is cleared explicitly.
 export async function deleteManagedRecord(type, id) {
+  try {
+    return await deleteManagedRecordUncached(type, id)
+  } finally {
+    clearCache()
+  }
+}
+
+async function deleteManagedRecordUncached(type, id) {
   if (type === 'teachers' || type === 'students') {
     const user = await User.findOne({ _id: id, role: type === 'teachers' ? 'teacher' : 'student' }).select('_id').lean()
     if (!user) return false
@@ -158,7 +170,7 @@ export async function deleteManagedRecord(type, id) {
     const faculty = await Faculty.findById(id).select('_id').lean()
     if (!faculty) return false
     const departments = await Department.find({ faculty: faculty._id }).select('_id').lean()
-    for (const department of departments) await deleteManagedRecord('departments', department._id)
+    for (const department of departments) await deleteManagedRecordUncached('departments', department._id)
     await Faculty.collection.deleteOne({ _id: faculty._id })
     return true
   }

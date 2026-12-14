@@ -17,6 +17,7 @@ import Submission from '../models/Submission.js'
 import Note from '../models/Note.js'
 import { hashPassword } from '../services/password.service.js'
 import { deleteLessonFile, storeLessonFile } from '../services/lessonStorage.service.js'
+import { removeCourseZips } from '../services/courseZipCache.service.js'
 
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
 const cellText = (xml, ref) => {
@@ -191,7 +192,10 @@ test('teacher gradebook Excel export, student course ZIP and note downloads, per
   } finally {
     await Promise.all(stored.map((name) => deleteLessonFile(name).catch(() => {})))
     await new Promise((resolve) => server.close(resolve))
-    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+    if (mongoose.connection.readyState === 1) {
+      await removeCourseZips(await Course.distinct('_id'))
+      await mongoose.connection.dropDatabase()
+    }
     await disconnectDatabase()
     for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value }
   }

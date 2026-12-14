@@ -7,6 +7,7 @@ import Lesson from '../models/Lesson.js'
 import User from '../models/User.js'
 import { notifyClassStudents, notifyUsers } from '../services/notifications.service.js'
 import { loadSystemSettings } from '../services/systemSettings.service.js'
+import { cached } from '../services/cache.service.js'
 import {
   allowedCoverTypes,
   allowedMaterialTypes,
@@ -19,6 +20,8 @@ import {
 } from '../services/lessonStorage.service.js'
 
 const lessonStatuses = ['draft', 'published', 'archived']
+// Shared reads (one course, one lesson) are cached briefly; content writes clear the cache.
+const SHARED_TTL_MS = 20_000
 const pageSettings = (query) => {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1)
   const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 20))
@@ -259,13 +262,13 @@ async function readableLesson(req, lessonId) {
   if (!mongoose.isValidObjectId(lessonId)) throw badRequest('A valid lesson ID is required')
   if (req.user.role === 'teacher') return findOwnedLesson(req.user._id, lessonId)
   if (req.user.role === 'student') {
-    const lesson = await Lesson.findOne({ _id: lessonId, isPublished: true }).exec()
+    const lesson = await cached(`published-lesson:${lessonId}`, SHARED_TTL_MS, () => Lesson.findOne({ _id: lessonId, isPublished: true }).lean())
     if (!lesson) return null
     // Students only see lessons posted to their own class.
     if (!req.user.class || String(lesson.class) !== String(req.user.class)) return null
     if (lesson.course) {
-      const course = await Course.findOne({ _id: lesson.course, isActive: true, $or: [{ class: req.user.class }, { 'teachingAssignments.class': req.user.class }] }).select('_id').lean()
-      return course ? lesson : null
+      const courseIsOpen = await cached(`course-open:${lesson.course}:${req.user.class}`, SHARED_TTL_MS, async () => Boolean(await Course.exists({ _id: lesson.course, isActive: true, $or: [{ class: req.user.class }, { 'teachingAssignments.class': req.user.class }] })))
+      return courseIsOpen ? lesson : null
     }
     return String(lesson.class) === String(req.user.class) ? lesson : null
   }
@@ -277,12 +280,15 @@ async function readableLesson(req, lessonId) {
 export async function downloadLessonMaterial(req, res, next) {
   const lesson = await readableLesson(req, req.params.id)
   if (!lesson) return res.status(404).json({ success: false, message: 'Lesson not found' })
-  const material = lesson.materials.id(req.params.materialId)
+  // Students get a plain (cached) lesson object, teachers a document: look the material up either way.
+  const material = (lesson.materials || []).find((item) => String(item._id) === String(req.params.materialId))
   if (!material) return res.status(404).json({ success: false, message: 'Lesson material not found' })
   const filePath = lessonFilePath(material.storedName)
   if (!filePath) return res.status(404).json({ success: false, message: 'Lesson material not found' })
   res.type(material.mimeType)
-  res.set('Cache-Control', 'private, no-store')
+  // Stored files never change (a new upload gets a new name): browsers may keep a private copy and
+  // revalidate with the ETag, so re-opening a file costs a 304 instead of the whole download.
+  res.set('Cache-Control', 'private, no-cache')
   return res.download(filePath, material.originalName, (error) => {
     if (error && !res.headersSent) next(error)
   })
@@ -353,31 +359,45 @@ export async function getStudentLesson(req, res) {
   return res.json({ success: true, lesson: lessonResponse(lesson) })
 }
 
-export async function requireStudentCourse(studentId, courseId) {
+export async function requireStudentCourse(studentId, courseId, knownClass) {
   if (!mongoose.isValidObjectId(courseId)) throw badRequest('A valid course ID is required')
-  const student = await User.findOne({ _id: studentId, role: 'student', isActive: true }).select('class').lean()
-  if (!student) return null
-  const course = await Course.findOne({ _id: courseId, isActive: true, $or: [{ class: student.class }, { 'teachingAssignments.class': student.class }, { students: studentId }] }).select('name courseCode class academicYear teacher teachingAssignments').populate('teachingAssignments.teacher', 'fullName').lean()
-  if (!course) return null
-  const assignment = course.teachingAssignments?.find((item) => String(item.class) === String(student.class))
-  if (assignment) { course.class = student.class; course.teacher = assignment.teacher }
+  let studentClass = knownClass
+  if (!studentClass) {
+    const student = await User.findOne({ _id: studentId, role: 'student', isActive: true }).select('class').lean()
+    if (!student) return null
+    studentClass = student.class
+  }
+  const shared = await cached(`student-course:${courseId}`, SHARED_TTL_MS, () => Course.findOne({ _id: courseId, isActive: true })
+    .select('name courseCode class academicYear teacher teachingAssignments students').populate('teachingAssignments.teacher', 'fullName').lean())
+  if (!shared) return null
+  const classId = String(studentClass || '')
+  const inClass = classId && (String(shared.class) === classId || (shared.teachingAssignments || []).some((item) => String(item.class) === classId))
+  const enrolled = (shared.students || []).some((id) => String(id) === String(studentId))
+  if (!inClass && !enrolled) return null
+  // Copy before personalising: the cached course is shared by every student.
+  const { students, ...course } = shared
+  const assignment = course.teachingAssignments?.find((item) => String(item.class) === classId)
+  if (assignment) { course.class = studentClass; course.teacher = assignment.teacher }
   return course
 }
 
 export async function listStudentCourseLessons(req, res) {
-  const course = await requireStudentCourse(req.user._id, req.params.courseId)
+  const course = await requireStudentCourse(req.user._id, req.params.courseId, req.user.class)
   if (!course) return res.status(404).json({ success: false, message: 'Course not found' })
   const query = { course: course._id, class: course.class, isPublished: true }
   const search = safeSearch(req.query.search)
   if (search) query.$or = [{ title: search }, { subject: search }, { summary: search }, { content: search }]
-  const lessons = await Lesson.find(query).populate('createdBy', 'fullName').sort({ order: 1, createdAt: -1 }).lean()
+  const findLessons = () => Lesson.find(query).populate('createdBy', 'fullName').sort({ order: 1, createdAt: -1 }).lean()
+  // The whole class usually opens the same course together: share the unfiltered list.
+  const lessons = search ? await findLessons() : await cached(`course-lessons:${course._id}:${course.class}`, SHARED_TTL_MS, findLessons)
   return res.json({ success: true, course, lessons: lessons.map(lessonResponse) })
 }
 
 export async function getStudentCourseLesson(req, res) {
-  const course = await requireStudentCourse(req.user._id, req.params.courseId)
+  const course = await requireStudentCourse(req.user._id, req.params.courseId, req.user.class)
   if (!course) return res.status(404).json({ success: false, message: 'Course not found' })
-  const lesson = await Lesson.findOne({ _id: req.params.lessonId, course: course._id, class: course.class, isPublished: true }).populate('createdBy', 'fullName').populate('class', 'name classCode').lean()
+  if (!mongoose.isValidObjectId(req.params.lessonId)) throw badRequest('A valid lesson ID is required')
+  const lesson = await cached(`course-lesson:${req.params.lessonId}:${course._id}:${course.class}`, SHARED_TTL_MS, () => Lesson.findOne({ _id: req.params.lessonId, course: course._id, class: course.class, isPublished: true }).populate('createdBy', 'fullName').populate('class', 'name classCode').lean())
   if (!lesson) return res.status(404).json({ success: false, message: 'Lesson not found' })
   return res.json({ success: true, course, lesson: lessonResponse(lesson) })
 }

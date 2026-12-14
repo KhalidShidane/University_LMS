@@ -38,7 +38,7 @@ export default function TwoFactorLoginStep({ challengeToken, completeTwoFactor, 
         <div className="auth-login-card-heading">
           <span className="verify-email-icon">{useRecovery ? <KeyRound size={26} /> : <ShieldCheck size={26} />}</span>
           <h1 id="two-factor-title">Two-step verification</h1>
-          <p>{useRecovery ? 'Enter one of the recovery codes you saved when you turned on two-step verification.' : 'Open your authenticator app and enter the 6-digit code for DARSIVO LMS.'}</p>
+          <p>{useRecovery ? 'Enter one of the recovery codes you saved when you turned on two-step verification.' : 'Open your authenticator app and enter the 6-digit code for Dersi.'}</p>
         </div>
         <form className="auth-form auth-form-card" onSubmit={submit}>
           <label className="auth-field"><span className="auth-field-label">{useRecovery ? 'Recovery code' : 'Authentication code'}</span>

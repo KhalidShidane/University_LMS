@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import Class from './Class.js'
 import Course from './Course.js'
 import { getExistingReferences } from '../services/referenceValidation.service.js'
@@ -40,5 +41,6 @@ lessonSchema.pre('validate', async function validateClassReference() {
   if (this.class) await getExistingReferences(Class, [this.class], 'class')
 })
 
+registerCacheInvalidation(lessonSchema)
 const Lesson = mongoose.models.Lesson || mongoose.model('Lesson', lessonSchema)
 export default Lesson

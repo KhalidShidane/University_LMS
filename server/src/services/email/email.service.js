@@ -57,7 +57,7 @@ export async function sendEmail(message, { bypassProviderBlock = false } = {}) {
     return { ok: false, errorCode: 'provider_blocked', blocked: true, temporary: false, permanent: false }
   }
   try {
-    // Attach the inline icon images the message references (cid:darsivo-*).
+    // Attach the inline icon images the message references (cid:dersi-*).
     const result = await transport.send({ ...message, attachments: inlineIconAttachments(message.html) })
     providerOutage = null
     await EmailLog.create({ ...base, status: 'sent', providerMessageId: result.providerMessageId || '' }).catch(() => {})

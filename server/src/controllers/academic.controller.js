@@ -10,12 +10,16 @@ import QuizAttempt from '../models/QuizAttempt.js'
 import { countStudentsForClasses } from './lessons.controller.js'
 import { courseSemesters } from '../config/academicSemesters.js'
 import { loadSystemSettings } from '../services/systemSettings.service.js'
+import { cached } from '../services/cache.service.js'
 
 export async function getAcademicOptions(req, res) {
-  const [faculties, departments, classes, settings] = await Promise.all([
-    Faculty.find({ isActive: true }).select('name code').sort('name').lean(),
-    Department.find({ isActive: true }).select('name code faculty').sort('name').lean(),
-    Class.find({ isActive: true }).select('name classCode department level').sort('name').lean(),
+  // Public registration options: identical for everyone, so a whole class registering at once shares one read.
+  const [[faculties, departments, classes], settings] = await Promise.all([
+    cached('academic-options', 60_000, () => Promise.all([
+      Faculty.find({ isActive: true }).select('name code').sort('name').lean(),
+      Department.find({ isActive: true }).select('name code faculty').sort('name').lean(),
+      Class.find({ isActive: true }).select('name classCode department level').sort('name').lean(),
+    ])),
     loadSystemSettings(),
   ])
   const semesters = settings.academic?.semesters?.length ? settings.academic.semesters : [...courseSemesters]
@@ -90,14 +94,18 @@ export async function getTeacherMetrics(req, res) {
 }
 
 export async function getStudentOverview(req, res) {
-  const [student, lessons, assignments, quizzes, submissions] = await Promise.all([
-    User.findById(req.user._id).populate({ path: 'class', populate: { path: 'department', populate: { path: 'faculty' } } }).lean(),
-    Lesson.find({ class: req.user.class, isPublished: true }).sort({ order: 1, createdAt: -1 }).limit(5).lean(),
-    Assignment.find({ class: req.user.class, isPublished: true }).sort({ dueDate: 1 }).limit(8).lean(),
-    Quiz.find({ class: req.user.class, isPublished: true }).select('-questions.correctOption').sort({ availableFrom: 1 }).limit(5).lean(),
+  const classId = String(req.user.class || '')
+  // The class-wide parts are the same for every classmate: share them for a few seconds.
+  const [[academicClass, lessons, assignments, quizzes], submissions] = await Promise.all([
+    cached(`class-overview:${classId}`, 20_000, () => Promise.all([
+      Class.findById(req.user.class).populate({ path: 'department', populate: { path: 'faculty' } }).lean(),
+      Lesson.find({ class: req.user.class, isPublished: true }).sort({ order: 1, createdAt: -1 }).limit(5).lean(),
+      Assignment.find({ class: req.user.class, isPublished: true }).sort({ dueDate: 1 }).limit(8).lean(),
+      Quiz.find({ class: req.user.class, isPublished: true }).select('-questions.correctOption -questions.correctAnswer').sort({ availableFrom: 1 }).limit(5).lean(),
+    ])),
     Submission.find({ student: req.user._id }).select('assignment score marksAwarded feedback submittedAt').populate({ path: 'assignment', select: 'title totalMarks maxScore' }).lean(),
   ])
-  return res.json({ success: true, class: student?.class || null, lessons, assignments, quizzes, submissions })
+  return res.json({ success: true, class: academicClass || null, lessons, assignments, quizzes, submissions })
 }
 
 export async function getStudentWeeklyLearning(req, res) {

@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 const STEP_SECONDS = 30
 const DIGITS = 6
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-const ISSUER = 'DARSIVO LMS'
+const ISSUER = 'Dersi'
 
 export function base32Encode(buffer) {
   let bits = 0
@@ -63,6 +63,7 @@ export function verifyTotp(secretBase32, code, { now = Date.now(), lastUsedStep 
 function key() {
   const material = process.env.TWO_FACTOR_ENCRYPTION_KEY || process.env.JWT_SECRET
   if (!material) throw new Error('Two-step verification is not configured')
+  // The salt keeps its original name: changing it would make every saved 2FA secret unreadable.
   return Buffer.from(hkdfSync('sha256', material, 'darsivo-2fa-salt', 'totp-secret-encryption', 32))
 }
 

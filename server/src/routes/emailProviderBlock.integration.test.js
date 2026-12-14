@@ -46,7 +46,7 @@ test('email provider block (Resend 403 unverified domain): pause, preserve, admi
   const testUri = new URL(process.env.MONGODB_TEST_URI)
   testUri.pathname = `/university_lms_block_test_${process.pid}_${Date.now()}`
   const fakeResend = await startFakeResend()
-  Object.assign(process.env, { NODE_ENV: 'test', JWT_SECRET: 'email-block-isolated-test-secret-0123456789', RESEND_API_KEY: 're_fake_private_key_456', EMAIL_FROM: 'DARSIVO LMS <noreply@example.edu>', RESEND_BASE_URL: fakeResend.url, EMAIL_TEST_RECIPIENT: 'tester@example.edu', EMAIL_SEND_TIMEOUT_MS: '1000', EMAIL_PROVIDER: 'resend', CLIENT_URL: 'https://lms.example.edu', EMAIL_DAILY_LIMIT: '200', EMAIL_MAX_PER_MINUTE: '240' })
+  Object.assign(process.env, { NODE_ENV: 'test', JWT_SECRET: 'email-block-isolated-test-secret-0123456789', RESEND_API_KEY: 're_fake_private_key_456', EMAIL_FROM: 'Dersi <noreply@example.edu>', RESEND_BASE_URL: fakeResend.url, EMAIL_TEST_RECIPIENT: 'tester@example.edu', EMAIL_SEND_TIMEOUT_MS: '1000', EMAIL_PROVIDER: 'resend', CLIENT_URL: 'https://lms.example.edu', EMAIL_DAILY_LIMIT: '200', EMAIL_MAX_PER_MINUTE: '240' })
   setEmailTransport(null)
   clearProviderStatusCache()
   const server = app.listen(0)

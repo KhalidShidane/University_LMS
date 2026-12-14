@@ -1,5 +1,4 @@
 import mongoose from 'mongoose'
-import { readFile } from 'node:fs/promises'
 import Course from '../models/Course.js'
 import Assignment from '../models/Assignment.js'
 import Notification from '../models/Notification.js'
@@ -10,6 +9,8 @@ import User from '../models/User.js'
 import Lesson from '../models/Lesson.js'
 import { allowedCoverTypes, deleteLessonFile, deleteLessonFiles, fileExtension, hasSafeSignature, lessonFilePath, storeLessonFile } from '../services/lessonStorage.service.js'
 import { loadSystemSettings } from '../services/systemSettings.service.js'
+import { cached } from '../services/cache.service.js'
+import { removeCourseZips } from '../services/courseZipCache.service.js'
 import { academicYearStart, resolveCurrentAcademicYear } from '../utils/academicYear.js'
 import { createWithGeneratedCode } from '../services/codeGenerator.service.js'
 
@@ -82,6 +83,7 @@ export async function deleteAdminCourse(req, res) {
   }
   const coverStoredName = course.coverImage?.storedName
   await course.deleteOne()
+  await removeCourseZips([course._id])
   if (coverStoredName && !await Course.exists({ 'coverImage.storedName': coverStoredName })) await deleteLessonFile(coverStoredName)
   return res.json({ success: true, message: 'Course and its lessons and uploaded materials were permanently deleted' })
 }
@@ -136,11 +138,12 @@ export async function getCourseCover(req, res) {
   if (!allowed) return res.status(404).json({ success: false, message: 'Course image not found' })
   const filePath = lessonFilePath(course.coverImage.storedName)
   if (!filePath) return res.status(404).json({ success: false, message: 'Course image not found' })
-  const image = await readFile(filePath).catch(() => null)
-  if (!image) return res.status(404).json({ success: false, message: 'Course image not found' })
   res.type(course.coverImage.mimeType || 'application/octet-stream')
   res.set('Cache-Control', 'private, max-age=300')
-  return res.send(image)
+  // Streamed from disk (with ETag/304 support) instead of being read into memory per request.
+  return res.sendFile(filePath, (error) => {
+    if (error && !res.headersSent) res.status(error.statusCode === 404 ? 404 : 500).json({ success: false, message: 'Course image not found' })
+  })
 }
 
 export async function assignCourseTeacher(req, res) {
@@ -214,18 +217,35 @@ export async function listTeacherCourses(req, res) {
   return res.json({ success: true, courses: records.map((item) => ({ ...item, lessonCount: lessonCounts.get(`${item._id}:${item.assignmentClassId}`) || 0 })) })
 }
 
+const studentCoursePopulate = (query) => query.populate('class', 'name classCode').populate('teacher', 'fullName').populate('teachingAssignments.class', 'name classCode').populate('teachingAssignments.teacher', 'fullName')
+const publishedLessonCounts = async (courseIds, classId) => {
+  if (!courseIds.length) return {}
+  const counts = await Lesson.aggregate([{ $match: { course: { $in: courseIds }, class: classId, isPublished: true } }, { $group: { _id: '$course', count: { $sum: 1 } } }])
+  return Object.fromEntries(counts.map((item) => [String(item._id), item.count]))
+}
+const byYearThenName = (a, b) => (String(b.academicYear || '') > String(a.academicYear || '') ? 1 : String(b.academicYear || '') < String(a.academicYear || '') ? -1 : String(a.name) > String(b.name) ? 1 : String(a.name) < String(b.name) ? -1 : 0)
+
 export async function listStudentCourses(req, res) {
-  const [settings, courseDocuments] = await Promise.all([
+  const classId = req.user.class
+  const departmentId = req.user.department
+  // Courses of the student's class/department are the same for every classmate: shared and cached briefly.
+  // Courses a student was added to individually are looked up per student.
+  const [settings, shared, enrolledOnly] = await Promise.all([
     loadSystemSettings(),
-    Course.find({ isActive: true, $or: [{ class: req.user.class }, { 'teachingAssignments.class': req.user.class }, { students: req.user._id }, ...(req.user.department ? [{ department: req.user.department }] : [])] })
-      .sort({ academicYear: -1, name: 1 }).populate('class', 'name classCode').populate('teacher', 'fullName').populate('teachingAssignments.class', 'name classCode').populate('teachingAssignments.teacher', 'fullName').lean(),
+    cached(`student-courses:${classId}:${departmentId || ''}`, 20_000, async () => {
+      const documents = await studentCoursePopulate(Course.find({ isActive: true, $or: [{ class: classId }, { 'teachingAssignments.class': classId }, ...(departmentId ? [{ department: departmentId }] : [])] }))
+        .sort({ academicYear: -1, name: 1 }).lean()
+      return { documents, counts: await publishedLessonCounts(documents.map((item) => item._id), classId) }
+    }),
+    studentCoursePopulate(Course.find({ isActive: true, students: req.user._id, class: { $ne: classId }, 'teachingAssignments.class': { $ne: classId }, ...(departmentId ? { department: { $ne: departmentId } } : {}) })).lean(),
   ])
+  const enrolledCounts = await publishedLessonCounts(enrolledOnly.map((item) => item._id), classId)
+  const courseDocuments = enrolledOnly.length ? [...shared.documents, ...enrolledOnly].sort(byYearThenName) : shared.documents
   const courses = courseDocuments.map((course) => {
     const assignment = course.teachingAssignments?.find((item) => String(item.class?._id || item.class) === String(req.user.class))
     return assignment ? { ...course, class: assignment.class, teacher: assignment.teacher } : course
   })
-  const counts = await Lesson.aggregate([{ $match: { course: { $in: courses.map((item) => item._id) }, class: req.user.class, isPublished: true } }, { $group: { _id: '$course', count: { $sum: 1 } } }])
-  const lessonCounts = new Map(counts.map((item) => [String(item._id), item.count]))
+  const lessonCounts = new Map(Object.entries({ ...shared.counts, ...enrolledCounts }))
   const currentAcademicYear = resolveCurrentAcademicYear(
     settings.academic?.academicYear,
     courses.filter((item) => String(item.class?._id) === String(req.user.class)).map((item) => item.academicYear),
@@ -241,9 +261,10 @@ export async function listStudentCourses(req, res) {
       && academicYearStart(course.academicYear) > currentYearStart
     return explicitlyEnrolled || (sameAcademicYear && belongsToCurrentClass) || legacyCurrentCourse || isUpcomingInDepartment
   })
-  const records = visibleCourses.map((item) => {
+  const records = visibleCourses.map(({ students, ...item }) => {
+    // The roster is not sent to students: it lists other students' account IDs.
     const course = { ...item, lessonCount: lessonCounts.get(String(item._id)) || 0 }
-    const explicitlyEnrolled = course.students?.some((studentId) => String(studentId) === String(req.user._id))
+    const explicitlyEnrolled = students?.some((studentId) => String(studentId) === String(req.user._id))
     const legacyCourseInCurrentClass = !course.academicYear && String(course.class?._id) === String(req.user.class)
     const sameAcademicYear = course.academicYear && academicYearStart(course.academicYear) === academicYearStart(currentAcademicYear)
     course.coursePeriod = sameAcademicYear || legacyCourseInCurrentClass

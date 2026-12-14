@@ -13,6 +13,12 @@ import { hashPassword } from '../services/password.service.js'
 import { setEmailTransport } from '../services/email/email.service.js'
 import { confirmEmailVerification, issueEmailVerification, migrateLegacyEmailVerification } from '../services/emailVerification.service.js'
 
+// Background sends finish "soon": poll for them instead of sleeping a fixed time (flaky under load).
+async function waitFor(check, timeoutMs = 5000) {
+  const end = Date.now() + timeoutMs
+  while (!(await check()) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 25))
+}
+
 const ENV_KEYS = ['NODE_ENV', 'JWT_SECRET', 'RESEND_API_KEY', 'EMAIL_FROM', 'RESEND_BASE_URL', 'EMAIL_SEND_TIMEOUT_MS', 'EMAIL_PROVIDER', 'CLIENT_URL', 'APP_URL', 'EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS', 'EMAIL_VERIFICATION_MAX_SENDS_PER_DAY']
 
 // Local stand-in for the Resend API (POST /emails). `mode` decides the response.
@@ -46,7 +52,7 @@ test('student email verification: registration, tokens, login gate, resend, limi
     NODE_ENV: 'test',
     JWT_SECRET: 'email-verification-isolated-test-secret-0123456789',
     RESEND_API_KEY: 're_test_secret_key_123',
-    EMAIL_FROM: 'DARSIVO LMS <noreply@example.edu>',
+    EMAIL_FROM: 'Dersi <noreply@example.edu>',
     RESEND_BASE_URL: fakeResend.url,
     EMAIL_SEND_TIMEOUT_MS: '500',
     EMAIL_PROVIDER: 'resend',
@@ -91,14 +97,14 @@ test('student email verification: registration, tokens, login gate, resend, limi
     assert.equal(sent.path, '/emails')
     assert.equal(sent.authorization, 'Bearer re_test_secret_key_123')
     assert.match(sent.idempotencyKey || '', /^verify-[a-f0-9]{24}-\d+$/, 'each send carries a unique idempotency key')
-    assert.equal(sent.body.from, 'DARSIVO LMS <noreply@example.edu>')
+    assert.equal(sent.body.from, 'Dersi <noreply@example.edu>')
     assert.deepEqual(sent.body.to, ['amina@example.edu'])
-    assert.match(sent.body.subject, /Verify your DARSIVO email/)
-    assert.match(sent.body.html, /Verify Email/)
-    assert.match(sent.body.html, /Hello <strong>Amina<\/strong>/)
+    assert.match(sent.body.subject, /Verify your Dersi email/)
+    assert.match(sent.body.html, /Verify my email/)
+    assert.match(sent.body.html, /Hello Amina,/)
     // Real Lucide icons travel as inline (cid) PNG attachments, one per referenced icon.
     const inlineIds = (sent.body.attachments || []).map((attachment) => attachment.content_id).sort()
-    assert.deepEqual(inlineIds, ['darsivo-brand', 'darsivo-help', 'darsivo-hero-verify', 'darsivo-lock', 'darsivo-timer'])
+    assert.deepEqual(inlineIds, ['dersi-brand', 'dersi-hero-verify', 'dersi-timer'])
     assert.ok(sent.body.attachments.every((attachment) => attachment.content_type === 'image/png' && attachment.content.length > 100))
     for (const id of inlineIds) assert.ok(sent.body.html.includes(`cid:${id}`), `${id} referenced in HTML`)
     assert.match(sent.body.text, /https:\/\/lms\.example\.edu\/verify-email\/[A-Za-z0-9_-]{40,}\s/, 'token is in the link path, not a query string')
@@ -141,6 +147,7 @@ test('student email verification: registration, tokens, login gate, resend, limi
     assert.deepEqual(await unknown.json(), resendBody, 'same response for unknown accounts (no enumeration)')
     const verifiedAdmin = await request('/auth/resend-verification', { email: 'legacy@example.edu' })
     assert.deepEqual(await verifiedAdmin.json(), resendBody, 'same response for already-verified accounts')
+    await waitFor(() => fakeResend.state.requests.length >= 2)
     await new Promise((resolve) => setTimeout(resolve, 300))
     assert.equal(fakeResend.state.requests.length, 2, 'only the pending account receives a new email')
     const secondToken = tokenFrom(fakeResend.state.requests[1])
@@ -214,9 +221,11 @@ test('student email verification: registration, tokens, login gate, resend, limi
     await User.updateOne({ email: 'outage@example.edu' }, { $set: { 'emailVerification.lastSentAt': new Date(Date.now() - 120000) } })
     const before = fakeResend.state.requests.length
     await request('/auth/resend-verification', { email: 'outage@example.edu' })
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await waitFor(() => fakeResend.state.requests.length >= before + 1)
     assert.equal(fakeResend.state.requests.length, before + 1)
-    assert.equal((await User.findOne({ email: 'outage@example.edu' }).lean()).emailVerification.deliveryStatus, 'sent')
+    const deliveryStatus = async () => (await User.findOne({ email: 'outage@example.edu' }).lean()).emailVerification.deliveryStatus
+    await waitFor(async () => (await deliveryStatus()) === 'sent')
+    assert.equal(await deliveryStatus(), 'sent')
 
     // --- Missing configuration is handled the same way (no crash, nothing verified).
     delete process.env.RESEND_API_KEY

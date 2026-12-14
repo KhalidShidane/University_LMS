@@ -48,7 +48,8 @@ export default function NotificationBell() {
     }
     stream.addEventListener('notification', handleNotification)
     stream.onopen = () => refresh(false)
-    const refreshInterval = setInterval(() => refresh(false), 60_000)
+    // Live updates arrive over the stream; the periodic check is only a fallback, skipped in background tabs.
+    const refreshInterval = setInterval(() => { if (!document.hidden) refresh(false) }, 60_000)
     return () => { stream.removeEventListener('notification', handleNotification); stream.close(); clearInterval(refreshInterval) }
   }, [])
 

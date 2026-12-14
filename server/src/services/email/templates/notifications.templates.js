@@ -22,11 +22,11 @@ const greeting = (data) => `Hello ${escapeHtml(firstName(data.recipientName))},<
 const details = (rows) => {
   const visible = rows.filter(([, value]) => value)
   if (!visible.length) return ''
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:16px 0 0;border:1px solid #e2e8f0;border-radius:8px">${visible.map(([label, value], index) => `<tr><td style="padding:10px 12px;${index ? 'border-top:1px solid #e2e8f0;' : ''}font-size:13px;color:#64748b;width:38%;vertical-align:top">${escapeHtml(label)}</td><td style="padding:10px 12px;${index ? 'border-top:1px solid #e2e8f0;' : ''}font-size:14px;color:#0f172a;font-weight:600">${escapeHtml(value)}</td></tr>`).join('')}</table>`
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0 0;border:1px solid #e2e8f0;border-radius:10px;text-align:left">${visible.map(([label, value], index) => `<tr><td style="padding:10px 12px;${index ? 'border-top:1px solid #e2e8f0;' : ''}font-size:13px;color:#64748b;width:38%;vertical-align:top">${escapeHtml(label)}</td><td style="padding:10px 12px;${index ? 'border-top:1px solid #e2e8f0;' : ''}font-size:14px;color:#0f172a;font-weight:600">${escapeHtml(value)}</td></tr>`).join('')}</table>`
 }
-const quote = (value) => (value ? `<div style="margin:16px 0 0;padding:12px 14px;background:#f8fafc;border-left:3px solid #1f6feb;border-radius:4px;font-size:14px;line-height:1.6;color:#334155;white-space:pre-line">${escapeHtml(shorten(value))}</div>` : '')
+const quote = (value) => (value ? `<div style="margin:16px 0 0;padding:12px 14px;text-align:left;background:#f8fafc;border-left:3px solid #1f6feb;border-radius:4px;font-size:14px;line-height:1.6;color:#334155;white-space:pre-line">${escapeHtml(shorten(value))}</div>` : '')
 const textRows = (rows) => rows.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`)
-const preferenceNote = 'You receive this email because you are enrolled in this class on DARSIVO. You can change optional email notifications in your profile settings.'
+const preferenceNote = 'You receive this email because you are enrolled in this class on Dersi. You can change optional email notifications in your profile settings.'
 
 function build({ subject, preheader, heading, heroIcon = '', intro, rows = [], body = '', actionLabel, url, plain = [] }, data) {
   const html = renderEmailLayout({

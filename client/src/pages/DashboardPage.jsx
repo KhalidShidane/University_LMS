@@ -28,7 +28,7 @@ function AdminDashboard() {
   const load = () => api.get('/admin/dashboard/stats').then(({ data: result }) => { setData(result); setError('') }).catch((e) => setError(e.response?.data?.message || 'Could not load the dashboard'))
   useEffect(() => {
     load()
-    const interval = setInterval(load, 30_000)
+    const interval = setInterval(() => { if (!document.hidden) load() }, 30_000)
     window.addEventListener('focus', load)
     return () => { clearInterval(interval); window.removeEventListener('focus', load) }
   }, [])

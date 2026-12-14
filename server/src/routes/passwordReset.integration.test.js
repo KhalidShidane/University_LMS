@@ -42,7 +42,7 @@ test('forgot password: generic answers, single-use expiring link, sessions revok
     assert.equal((await post('/auth/forgot-password', { email: 'not-an-email' })).status, 400)
     await wait(300)
     assert.equal(outbox.length, 1)
-    assert.match(outbox[0].subject, /Reset your DARSIVO password/)
+    assert.match(outbox[0].subject, /Reset your Dersi password/)
     assert.match(outbox[0].html, /Choose a new password/)
     const token = tokenFrom(outbox[0])
     const stored = await User.findOne({ email: 'hodan@example.edu' }).select('+passwordResetTokenHash').lean()

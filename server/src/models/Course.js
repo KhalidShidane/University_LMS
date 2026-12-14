@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import { courseSemesters } from '../config/academicSemesters.js'
 
 export { courseSemesters }
@@ -27,5 +28,6 @@ courseSchema.index(
   { courseCode: 1, department: 1, class: 1 },
   { unique: true, partialFilterExpression: { isActive: true }, name: 'active_course_code_scope_unique' },
 )
+registerCacheInvalidation(courseSchema)
 const Course = mongoose.models.Course || mongoose.model('Course', courseSchema)
 export default Course

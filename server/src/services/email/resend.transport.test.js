@@ -5,7 +5,7 @@ import { createResendTransport, mapResendError, resendConfigured } from './resen
 test('Resend configuration requires an API key and a sender', () => {
   assert.equal(resendConfigured({}), false)
   assert.equal(resendConfigured({ RESEND_API_KEY: 're_x' }), false)
-  assert.equal(resendConfigured({ RESEND_API_KEY: 're_x', EMAIL_FROM: 'DARSIVO LMS <noreply@example.edu>' }), true)
+  assert.equal(resendConfigured({ RESEND_API_KEY: 're_x', EMAIL_FROM: 'Dersi <noreply@example.edu>' }), true)
 })
 
 test('Resend errors map to provider-neutral codes', () => {

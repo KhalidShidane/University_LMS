@@ -40,7 +40,7 @@ test('two-step verification: setup, sign-in challenge, replay protection, recove
 
     // Setup + enable with a real code from the secret.
     const setup = await (await call('/auth/2fa/setup', { cookie })).json()
-    assert.match(setup.uri, /^otpauth:\/\/totp\/DARSIVO%20LMS%3Aadmin%40example\.edu\?secret=/)
+    assert.match(setup.uri, /^otpauth:\/\/totp\/Dersi%3Aadmin%40example\.edu\?secret=/)
     assert.match(setup.qrDataUrl, /^data:image\/svg\+xml;base64,/)
     const secret = setup.secret.replace(/\s+/g, '')
     assert.equal((await call('/auth/2fa/enable', { cookie, body: { code: '000000' } })).status, 400)

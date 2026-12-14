@@ -76,9 +76,9 @@ export function noteToHtmlDocument(note) {
   @media print { body { margin: 0; } a { color: inherit; } }
 </style></head>
 <body>
-<header><small>DARSIVO · MY NOTES</small><h1>${escapeHtml(title)}</h1>${context.length ? `<p>${context.map(escapeHtml).join(' &middot; ')}</p>` : ''}</header>
+<header><small>Dersi · MY NOTES</small><h1>${escapeHtml(title)}</h1>${context.length ? `<p>${context.map(escapeHtml).join(' &middot; ')}</p>` : ''}</header>
 <main>${body}</main>
-<footer>Exported from DARSIVO${updated ? ` · Last updated ${escapeHtml(updated)}` : ''}</footer>
+<footer>Exported from Dersi${updated ? ` · Last updated ${escapeHtml(updated)}` : ''}</footer>
 </body></html>`
 }
 

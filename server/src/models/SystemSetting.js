@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import { courseSemesters } from '../config/academicSemesters.js'
 
 const gradingScaleSchema = new mongoose.Schema({
@@ -34,4 +35,5 @@ const systemSettingSchema = new mongoose.Schema({
   },
 }, { timestamps: true, versionKey: false, strict: 'throw' })
 
+registerCacheInvalidation(systemSettingSchema)
 export default mongoose.models.SystemSetting || mongoose.model('SystemSetting', systemSettingSchema)

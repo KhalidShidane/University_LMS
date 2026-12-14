@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import Class from './Class.js'
 import { getExistingReferences } from '../services/referenceValidation.service.js'
 
@@ -66,6 +67,7 @@ quizSchema.pre('validate', async function validateQuiz() {
   this.totalMarks = this.questions.reduce((sum, question) => sum + Number(question.points || 0), 0)
 })
 
+registerCacheInvalidation(quizSchema)
 const Quiz = mongoose.models.Quiz || mongoose.model('Quiz', quizSchema)
 export { questionSchema }
 export default Quiz

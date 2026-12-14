@@ -8,8 +8,8 @@ function RecoveryCodes({ codes, onDone }) {
   const text = codes.join('\n')
   const copy = () => navigator.clipboard?.writeText(text).then(() => toast.success('Recovery codes copied')).catch(() => toast.error('Copy failed; write them down instead'))
   const download = () => {
-    const url = URL.createObjectURL(new Blob([`DARSIVO LMS recovery codes\nEach code works once. Keep them somewhere safe.\n\n${text}\n`], { type: 'text/plain' }))
-    const link = Object.assign(document.createElement('a'), { href: url, download: 'darsivo-recovery-codes.txt' })
+    const url = URL.createObjectURL(new Blob([`Dersi recovery codes\nEach code works once. Keep them somewhere safe.\n\n${text}\n`], { type: 'text/plain' }))
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'dersi-recovery-codes.txt' })
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return <div className="two-factor-codes">

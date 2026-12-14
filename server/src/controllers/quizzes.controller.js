@@ -3,6 +3,7 @@ import Class from '../models/Class.js'
 import Quiz from '../models/Quiz.js'
 import QuizAttempt from '../models/QuizAttempt.js'
 import User from '../models/User.js'
+import { cached } from '../services/cache.service.js'
 import { createNotification, notifyClassStudents, notifyUsers } from '../services/notifications.service.js'
 import { emailQuizPublished, queueEmailTask } from '../services/emailNotifications.service.js'
 
@@ -308,7 +309,10 @@ export async function listStudentQuizzesV2(req, res) {
 
 async function studentQuiz(req, quizId) {
   if (!mongoose.isValidObjectId(quizId)) fail(400, 'A valid quiz ID is required')
-  return Quiz.findOne({ _id: quizId, ...availableQuizQuery(req.user.class) }).exec()
+  // A whole class often opens or starts the same quiz at once: load it once and give each
+  // request its own document built from that copy. Teacher edits clear the cache.
+  const quiz = await cached(`student-quiz:${quizId}:${req.user.class}`, 15_000, () => Quiz.findOne({ _id: quizId, ...availableQuizQuery(req.user.class) }).lean())
+  return quiz ? Quiz.hydrate(quiz) : null
 }
 
 function quizForStudent(quiz) {

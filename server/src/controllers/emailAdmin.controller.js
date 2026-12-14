@@ -46,11 +46,11 @@ export async function testAndResumeEmail(req, res) {
   }
 
   const recipient = process.env.EMAIL_TEST_RECIPIENT || req.user.email
-  const text = 'This is an automated DARSIVO test email sent by an administrator to confirm that email delivery works. No action is needed.'
+  const text = 'This is an automated Dersi test email sent by an administrator to confirm that email delivery works. No action is needed.'
   const result = await sendEmail({
     type: 'provider_test',
-    to: { email: recipient, name: 'DARSIVO Administrator', userId: req.user._id },
-    subject: 'DARSIVO email delivery test',
+    to: { email: recipient, name: 'Dersi Administrator', userId: req.user._id },
+    subject: 'Dersi email delivery test',
     html: renderEmailLayout({ heading: 'Email delivery test', bodyHtml: text }),
     text,
     customId: `provider-test-${Date.now()}`,

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { registerCacheInvalidation } from '../services/cache.service.js'
 import protectAcademicDeletion from './plugins/protectAcademicDeletion.js'
 
 const facultySchema = new mongoose.Schema({
@@ -15,6 +16,7 @@ facultySchema.plugin(protectAcademicDeletion, {
   },
 })
 
+registerCacheInvalidation(facultySchema)
 const Faculty = mongoose.models.Faculty || mongoose.model('Faculty', facultySchema)
 export { facultySchema }
 export default Faculty

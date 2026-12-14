@@ -1,9 +1,9 @@
-import { readFile } from 'node:fs/promises'
 import mongoose from 'mongoose'
 import JSZip from 'jszip'
 import Lesson from '../models/Lesson.js'
 import Note from '../models/Note.js'
 import { lessonFilePath } from '../services/lessonStorage.service.js'
+import { courseZipPath } from '../services/courseZipCache.service.js'
 import { noteToHtmlDocument, safeFileName, uniqueName } from '../services/noteExport.service.js'
 import { requireStudentCourse } from './lessons.controller.js'
 
@@ -24,7 +24,7 @@ function sendZip(res, zip, filename) {
 
 /** Student: every material of every published lesson in one course, as one ZIP (a folder per lesson). */
 export async function downloadCourseMaterialsZip(req, res) {
-  const course = await requireStudentCourse(req.user._id, req.params.courseId)
+  const course = await requireStudentCourse(req.user._id, req.params.courseId, req.user.class)
   if (!course) return res.status(404).json({ success: false, message: 'Course not found' })
   // Same access rule as the student's course lesson list.
   const lessons = await Lesson.find({ course: course._id, class: course.class, isPublished: true }).select('title materials order createdAt').sort({ order: 1, createdAt: 1 }).lean()
@@ -34,25 +34,22 @@ export async function downloadCourseMaterialsZip(req, res) {
   if (totalBytes > MAX_ZIP_BYTES) return res.status(413).json({ success: false, message: 'These materials are too large to download at once. Download them lesson by lesson.' })
 
   const root = safeFileName(`${course.courseCode ? `${course.courseCode} - ` : ''}${course.name}`, 'Course materials')
-  const zip = new JSZip()
+  const entries = []
   const folders = new Set()
-  let added = 0
   for (const [index, lesson] of withFiles.entries()) {
     const folder = uniqueName(`${String(index + 1).padStart(2, '0')} - ${safeFileName(lesson.title, 'Lesson', 60)}`, folders)
     const names = new Set()
     for (const material of lesson.materials) {
-      const path = lessonFilePath(material.storedName)
-      if (!path) continue
-      try {
-        zip.file(`${root}/${folder}/${uniqueName(safeFileName(material.originalName, 'material', 120), names)}`, await readFile(path), { date: material.uploadedAt ? new Date(material.uploadedAt) : new Date() })
-        added += 1
-      } catch {
-        // A missing file on disk must not break the whole download.
-      }
+      const file = lessonFilePath(material.storedName)
+      if (!file) continue
+      entries.push({ path: `${root}/${folder}/${uniqueName(safeFileName(material.originalName, 'material', 120), names)}`, file, date: material.uploadedAt ? new Date(material.uploadedAt) : new Date(lesson.createdAt || Date.now()) })
     }
   }
-  if (!added) return res.status(404).json({ success: false, message: 'The material files could not be found. Contact your teacher.' })
-  return sendZip(res, zip, `${safeFileName(root, 'course', 60).replace(/\s+/g, '-')}-materials-${today()}.zip`)
+  if (!entries.length) return res.status(404).json({ success: false, message: 'The material files could not be found. Contact your teacher.' })
+  // Built once per course version and shared by every classmate (see courseZipCache.service.js).
+  const zipPath = await courseZipPath(`${course._id}-${course.class}`, entries)
+  res.set('Cache-Control', 'private, no-cache')
+  return res.download(zipPath, `${safeFileName(root, 'course', 60).replace(/\s+/g, '-')}-materials-${today()}.zip`)
 }
 
 const notePopulate = (query) => query.populate('course', 'name courseCode').populate('lesson', 'title')

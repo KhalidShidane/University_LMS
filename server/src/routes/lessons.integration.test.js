@@ -9,6 +9,7 @@ import Department from '../models/Department.js'
 import Class from '../models/Class.js'
 import Lesson from '../models/Lesson.js'
 import { hashPassword } from '../services/password.service.js'
+import { deleteLessonFile } from '../services/lessonStorage.service.js'
 
 test('teacher lessons are class-scoped and students only see published lessons for their class', {
   skip: !process.env.MONGODB_TEST_URI && 'Set MONGODB_TEST_URI to run isolated lesson integration checks',
@@ -104,7 +105,13 @@ test('teacher lessons are class-scoped and students only see published lessons f
     assert.equal((await Lesson.findById(published._id)).isPublished, true)
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
-    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+    if (mongoose.connection.readyState === 1) {
+      // Uploaded test files live in the real uploads folder: remove them with the test database.
+      const lessons = await Lesson.find().select('materials.storedName coverImage.storedName').lean()
+      const storedNames = lessons.flatMap((lesson) => [...(lesson.materials || []).map((item) => item.storedName), lesson.coverImage?.storedName]).filter(Boolean)
+      await Promise.all(storedNames.map((name) => deleteLessonFile(name).catch(() => {})))
+      await mongoose.connection.dropDatabase()
+    }
     await disconnectDatabase()
     if (previousSecret === undefined) delete process.env.JWT_SECRET
     else process.env.JWT_SECRET = previousSecret
