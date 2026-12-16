@@ -19,6 +19,8 @@ const assignmentSchema = new mongoose.Schema({
   isPublished: { type: Boolean, default: true, index: true },
   // First time the assignment was published; drives which deadline reminders still apply.
   publishedAt: { type: Date, default: null },
+  // Same item posted to several classes: each class has its own copy, linked by this id.
+  postGroup: { type: mongoose.Schema.Types.ObjectId, default: undefined, index: { sparse: true } },
 }, { timestamps: true, versionKey: false })
 
 assignmentSchema.pre('validate', async function validateReferences() {

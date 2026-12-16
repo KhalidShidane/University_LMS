@@ -5,6 +5,7 @@ import QuizAttempt from '../models/QuizAttempt.js'
 import User from '../models/User.js'
 import { cached } from '../services/cache.service.js'
 import { createNotification, notifyClassStudents, notifyUsers } from '../services/notifications.service.js'
+import { postToClasses, syncCopiesStatus } from '../services/postToClasses.service.js'
 import { emailQuizPublished, queueEmailTask } from '../services/emailNotifications.service.js'
 
 const validStatuses = ['draft', 'published', 'closed']
@@ -170,6 +171,7 @@ export async function updateTeacherQuiz(req, res) {
   const quiz = await ownedQuiz(req.user._id, req.params.id)
   if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
   const input = parseQuizInput(req.body, quiz)
+  const previousStatus = quizStatusOf(quiz)
   const wasPublished = quiz.status === 'published' || quiz.isPublished
   if ('class' in input) await requireAssignedClass(req.user, input.class)
   const hasAttempts = await QuizAttempt.exists({ quiz: quiz._id })
@@ -178,8 +180,48 @@ export async function updateTeacherQuiz(req, res) {
   for (const [key, value] of Object.entries(input)) quiz.set(key, value)
   await quiz.save()
   if (!wasPublished && quiz.status === 'published') { await notifyClassStudents(quiz.class, { type: 'new_quiz', title: 'New quiz available', message: `${quiz.title} is ready for your class.`, senderId: req.user._id, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-published:${quiz._id}`); queueEmailTask('quiz', () => emailQuizPublished(quiz._id)) }
+  const copiesUpdated = await syncQuizCopies(req.user, quiz, previousStatus)
   await quiz.populate('class', 'name classCode')
-  return res.json({ success: true, quiz: safeQuiz(quiz, { includeCorrect: true }) })
+  return res.json({ success: true, copiesUpdated, quiz: safeQuiz(quiz, { includeCorrect: true }) })
+}
+
+async function announceQuiz(quiz) {
+  await notifyClassStudents(quiz.class, { type: 'new_quiz', title: 'New quiz available', message: `${quiz.title} is ready for your class.`, senderId: quiz.createdBy, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-published:${quiz._id}`)
+  queueEmailTask('quiz', () => emailQuizPublished(quiz._id))
+}
+
+const quizStatusOf = (quiz) => (quiz.status === 'draft' && quiz.isPublished ? 'published' : quiz.status)
+
+const syncQuizCopies = (user, quiz, previousStatus) => syncCopiesStatus({
+  Model: Quiz,
+  source: quiz,
+  previousStatus,
+  status: quiz.status,
+  statusOf: quizStatusOf,
+  authorize: async (copy) => {
+    if (String(copy.createdBy) !== String(user._id)) fail(403, 'Not your quiz')
+    if (quiz.status === 'published') await requireAssignedClass(user, copy.class)
+    if (quiz.status === 'draft' && await QuizAttempt.exists({ quiz: copy._id })) fail(409, 'A quiz with student attempts cannot be moved back to draft')
+  },
+  announce: announceQuiz,
+})
+
+export async function postQuizToClasses(req, res) {
+  const quiz = await ownedQuiz(req.user._id, req.params.id)
+  if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
+  const result = await postToClasses({
+    Model: Quiz,
+    source: quiz,
+    classIds: req.body?.classIds,
+    authorize: (classId) => requireAssignedClass(req.user, classId),
+    build: () => {
+      const { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, questions } = quiz.toObject()
+      const status = quizStatusOf(quiz)
+      return { fields: { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, status, showResults: quiz.showResults, questions: questions.map(({ _id, ...question }) => question), createdBy: req.user._id } }
+    },
+    announce: async (copy) => { if (copy.status === 'published') await announceQuiz(copy) },
+  })
+  return res.status(201).json({ success: true, ...result })
 }
 
 export async function updateTeacherQuizStatus(req, res) {
@@ -194,10 +236,12 @@ export async function updateTeacherQuizStatus(req, res) {
     if (quiz.dueDate && quiz.dueDate <= new Date()) fail(400, 'Set an end date in the future before publishing')
   }
   const wasPublished = quiz.status === 'published' || quiz.isPublished
+  const previousStatus = quizStatusOf(quiz)
   quiz.status = status
   await quiz.save()
   if (!wasPublished && status === 'published') { await notifyClassStudents(quiz.class, { type: 'new_quiz', title: 'New quiz available', message: `${quiz.title} is ready for your class.`, senderId: req.user._id, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-published:${quiz._id}`); queueEmailTask('quiz', () => emailQuizPublished(quiz._id)) }
-  return res.json({ success: true, quiz: safeQuiz(quiz) })
+  const copiesUpdated = await syncQuizCopies(req.user, quiz, previousStatus)
+  return res.json({ success: true, copiesUpdated, quiz: safeQuiz(quiz) })
 }
 
 export async function updateQuizResults(req, res) {

@@ -8,9 +8,11 @@ import User from '../models/User.js'
 import { notifyClassStudents, notifyUsers } from '../services/notifications.service.js'
 import { loadSystemSettings } from '../services/systemSettings.service.js'
 import { cached } from '../services/cache.service.js'
+import { copyStoredFiles, postToClasses, syncCopiesStatus } from '../services/postToClasses.service.js'
 import {
   allowedCoverTypes,
   allowedMaterialTypes,
+  copyLessonFile,
   deleteLessonFile,
   deleteLessonFiles,
   fileExtension,
@@ -156,6 +158,7 @@ export async function updateLesson(req, res) {
   if (!lesson) return res.status(404).json({ success: false, message: 'Lesson not found' })
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
   const wasPublished = lesson.isPublished
+  const previousStatus = lessonResponse(lesson).status
   if (Object.hasOwn(body, 'course') && body.course) {
     const course = await requireAssignedCourse(req.user, body.course, body.class || lesson.class)
     lesson.course = course._id
@@ -173,9 +176,10 @@ export async function updateLesson(req, res) {
   }
   await lesson.save()
   if (!wasPublished && lesson.isPublished) { lesson.course ? await notifyCourseStudents(lesson.course, lesson) : await notifyClassStudents(lesson.class, { type: 'new_lesson', title: 'New lesson published', message: `${lesson.title} is now available to your class.`, senderId: req.user._id, relatedEntityType: 'lesson', relatedEntityId: lesson._id }, `lesson-published:${lesson._id}`); queueEmailTask('lesson', () => emailLessonPublished(lesson._id)) }
+  const copiesUpdated = await syncLessonCopies(req.user, lesson, previousStatus)
   await lesson.populate('class', 'name classCode')
   await lesson.populate('course', 'name courseCode')
-  return res.json({ success: true, lesson: lesson.toObject() })
+  return res.json({ success: true, lesson: lesson.toObject(), copiesUpdated })
 }
 
 export async function updateLessonStatus(req, res) {
@@ -185,10 +189,61 @@ export async function updateLessonStatus(req, res) {
   if (!lessonStatuses.includes(status)) throw badRequest('Choose draft, published, or archived status')
   if (status === 'published') lesson.course ? await requireAssignedCourse(req.user, lesson.course, lesson.class) : await requireAssignedActiveClass(req.user, lesson.class)
   const wasPublished = lesson.isPublished
+  const previousStatus = lessonResponse(lesson).status
   lesson.status = status
   await lesson.save()
   if (!wasPublished && lesson.isPublished) { lesson.course ? await notifyCourseStudents(lesson.course, lesson) : await notifyClassStudents(lesson.class, { type: 'new_lesson', title: 'New lesson published', message: `${lesson.title} is now available to your class.`, senderId: req.user._id, relatedEntityType: 'lesson', relatedEntityId: lesson._id }, `lesson-published:${lesson._id}`); queueEmailTask('lesson', () => emailLessonPublished(lesson._id)) }
-  return res.json({ success: true, lesson: { id: lesson._id, status: lesson.status, isPublished: lesson.isPublished } })
+  const copiesUpdated = await syncLessonCopies(req.user, lesson, previousStatus)
+  return res.json({ success: true, copiesUpdated, lesson: { id: lesson._id, status: lesson.status, isPublished: lesson.isPublished } })
+}
+
+async function announceLesson(lesson) {
+  lesson.course ? await notifyCourseStudents(lesson.course, lesson) : await notifyClassStudents(lesson.class, { type: 'new_lesson', title: 'New lesson published', message: `${lesson.title} is now available to your class.`, senderId: lesson.createdBy, relatedEntityType: 'lesson', relatedEntityId: lesson._id }, `lesson-published:${lesson._id}`)
+  queueEmailTask('lesson', () => emailLessonPublished(lesson._id))
+}
+
+const syncLessonCopies = (user, lesson, previousStatus) => syncCopiesStatus({
+  Model: Lesson,
+  source: lesson,
+  previousStatus,
+  status: lesson.status,
+  statusOf: (item) => lessonResponse(item).status,
+  authorize: (copy) => (copy.course ? requireAssignedCourse(user, copy.course, copy.class) : requireAssignedActiveClass(user, copy.class)),
+  announce: announceLesson,
+})
+
+export async function postLessonToClasses(req, res) {
+  const lesson = await findOwnedLesson(req.user._id, req.params.id)
+  if (!lesson) return res.status(404).json({ success: false, message: 'Lesson not found' })
+  const result = await postToClasses({
+    Model: Lesson,
+    source: lesson,
+    classIds: req.body?.classIds,
+    authorize: async (classId) => {
+      if (!lesson.course) return requireAssignedActiveClass(req.user, classId)
+      await requireAssignedCourse(req.user, lesson.course, classId)
+      if (!await Class.exists({ _id: classId, isActive: true })) throw badRequest('Choose an active assigned class')
+    },
+    build: async () => {
+      const { title, subject, summary, content, attachments, materials, coverImage, course, order } = lesson.toObject()
+      const cover = coverImage?.storedName ? [coverImage] : []
+      const files = [...materials.map(({ _id, ...item }) => item), ...cover]
+      const { copies, discard } = await copyStoredFiles(files, copyLessonFile, deleteLessonFile)
+      return {
+        fields: {
+          title, subject, summary, content, course, order,
+          status: lessonResponse(lesson).status,
+          attachments: attachments.map(({ name, url }) => ({ name, url })),
+          materials: copies.slice(0, materials.length),
+          coverImage: copies[materials.length],
+          createdBy: req.user._id,
+        },
+        discard,
+      }
+    },
+    announce: async (copy) => { if (copy.isPublished) await announceLesson(copy) },
+  })
+  return res.status(201).json({ success: true, ...result })
 }
 
 export async function deleteLesson(req, res) {

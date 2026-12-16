@@ -6,6 +6,7 @@ import User from '../models/User.js'
 import {
   allowedAssignmentFiles,
   assignmentFilePath,
+  copyAssignmentAttachment,
   extensionOf,
   hasValidSignature,
   maxAssignmentAttachments,
@@ -19,6 +20,7 @@ import {
   submissionImageExtensions,
 } from '../services/assignmentFiles.service.js'
 import { notifyClassStudents, createNotification } from '../services/notifications.service.js'
+import { copyStoredFiles, postToClasses, syncCopiesStatus } from '../services/postToClasses.service.js'
 import { loadSystemSettings } from '../services/systemSettings.service.js'
 import { emailAssignmentPublished, queueEmailTask } from '../services/emailNotifications.service.js'
 
@@ -175,7 +177,8 @@ export async function getTeacherAssignment(req, res) {
 export async function updateTeacherAssignment(req, res) {
   const assignment = await ownedAssignment(req.user._id, req.params.id)
   if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' })
-  const wasPublished = statusOf(assignment) === 'published'
+  const previousStatus = statusOf(assignment)
+  const wasPublished = previousStatus === 'published'
   const body = requestObject(req.body)
   validateText(body, 'title', 160, true)
   validateText(body, 'description', 5000)
@@ -204,8 +207,47 @@ export async function updateTeacherAssignment(req, res) {
   } else if (typeof body.isPublished === 'boolean') assignment.status = body.isPublished ? 'published' : 'draft'
   await assignment.save()
   if (!wasPublished && statusOf(assignment) === 'published') { await notifyClassStudents(assignment.class, { type: 'new_assignment', title: 'New assignment available', message: `${assignment.title} is ready for your class.`, senderId: req.user._id, relatedEntityType: 'assignment', relatedEntityId: assignment._id }, `assignment-published:${assignment._id}`); queueEmailTask('assignment', () => emailAssignmentPublished(assignment._id)) }
+  const copiesUpdated = await syncAssignmentCopies(req.user, assignment, previousStatus)
   await assignment.populate('class', 'name classCode')
-  return res.json({ success: true, assignment: { ...assignment.toObject(), attachments: publicAttachments(assignment.attachments), status: statusOf(assignment), totalMarks: totalMarksOf(assignment), maxScore: totalMarksOf(assignment) } })
+  return res.json({ success: true, copiesUpdated, assignment: { ...assignment.toObject(), attachments: publicAttachments(assignment.attachments), status: statusOf(assignment), totalMarks: totalMarksOf(assignment), maxScore: totalMarksOf(assignment) } })
+}
+
+async function announceAssignment(assignment) {
+  await notifyClassStudents(assignment.class, { type: 'new_assignment', title: 'New assignment available', message: `${assignment.title} is ready for your class.`, senderId: assignment.createdBy, relatedEntityType: 'assignment', relatedEntityId: assignment._id }, `assignment-published:${assignment._id}`)
+  queueEmailTask('assignment', () => emailAssignmentPublished(assignment._id))
+}
+
+const syncAssignmentCopies = (user, assignment, previousStatus) => syncCopiesStatus({
+  Model: Assignment,
+  source: assignment,
+  previousStatus,
+  status: statusOf(assignment),
+  statusOf,
+  authorize: async (copy) => {
+    if (String(copy.createdBy) !== String(user._id)) throw fail(403, 'Not your assignment')
+    if (statusOf(assignment) === 'published') await teacherClass(user, copy.class)
+  },
+  announce: announceAssignment,
+})
+
+export async function postAssignmentToClasses(req, res) {
+  const assignment = await ownedAssignment(req.user._id, req.params.id)
+  if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' })
+  const result = await postToClasses({
+    Model: Assignment,
+    source: assignment,
+    classIds: req.body?.classIds,
+    authorize: (classId) => teacherClass(req.user, classId),
+    build: async () => {
+      const { title, description, instructions, dueDate, attachments } = assignment.toObject()
+      const marks = totalMarksOf(assignment)
+      const { copies, discard } = await copyStoredFiles(attachments.map(({ _id, ...item }) => item), copyAssignmentAttachment, (name) => removeStoredFile(assignmentFilePath(name)))
+      // A linked lesson belongs to the original class only, so the copy has none.
+      return { fields: { title, description, instructions, dueDate, maxScore: marks, totalMarks: marks, status: statusOf(assignment), attachments: copies, createdBy: req.user._id }, discard }
+    },
+    announce: async (copy) => { if (statusOf(copy) === 'published') await announceAssignment(copy) },
+  })
+  return res.status(201).json({ success: true, ...result })
 }
 
 export async function updateTeacherAssignmentStatus(req, res) {
@@ -214,11 +256,13 @@ export async function updateTeacherAssignmentStatus(req, res) {
   const { status } = requestObject(req.body)
   if (!statuses.includes(status)) throw fail(400, 'Choose draft, published, or closed status')
   if (status === 'published') await teacherClass(req.user, assignment.class)
-  const wasPublished = statusOf(assignment) === 'published'
+  const previousStatus = statusOf(assignment)
+  const wasPublished = previousStatus === 'published'
   assignment.status = status
   await assignment.save()
   if (!wasPublished && statusOf(assignment) === 'published') { await notifyClassStudents(assignment.class, { type: 'new_assignment', title: 'New assignment available', message: `${assignment.title} is ready for your class.`, senderId: req.user._id, relatedEntityType: 'assignment', relatedEntityId: assignment._id }, `assignment-published:${assignment._id}`); queueEmailTask('assignment', () => emailAssignmentPublished(assignment._id)) }
-  return res.json({ success: true, assignment: { id: assignment._id, status: assignment.status, isPublished: assignment.isPublished } })
+  const copiesUpdated = await syncAssignmentCopies(req.user, assignment, previousStatus)
+  return res.json({ success: true, copiesUpdated, assignment: { id: assignment._id, status: assignment.status, isPublished: assignment.isPublished } })
 }
 
 export async function addAssignmentAttachments(req, res) {

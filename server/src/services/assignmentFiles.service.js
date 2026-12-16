@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { assertFileIsSafe } from './fileScan.service.js'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { constants, copyFile, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -62,6 +62,14 @@ export async function storeAssignmentAttachment(file, extension) {
   await assertFileIsSafe(file.buffer, file.originalname)
   await writeFile(join(attachmentRoot, storedName), file.buffer, { flag: 'wx' })
   return storedName
+}
+
+export async function copyAssignmentAttachment(storedName) {
+  const sourcePath = attachmentPath(storedName)
+  if (!sourcePath) throw Object.assign(new Error('Stored file not found'), { code: 'ENOENT' })
+  const copyName = `${randomUUID()}${extensionOf(storedName)}`
+  await copyFile(sourcePath, join(attachmentRoot, copyName), constants.COPYFILE_EXCL)
+  return copyName
 }
 
 export function submissionPath(storedName) {

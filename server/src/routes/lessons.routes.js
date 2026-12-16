@@ -6,7 +6,7 @@ import { auditMutations } from '../middleware/requestSecurity.middleware.js'
 import {
   createLesson, deleteLesson, deleteLessonCover, deleteLessonMaterial,
   downloadLessonMaterial, getLessonCover, getStudentLesson, getTeacherLesson,
-  listStudentLessons, listTeacherLessons, updateLesson, updateLessonStatus,
+  listStudentLessons, listTeacherLessons, postLessonToClasses, updateLesson, updateLessonStatus,
   uploadLessonCover, uploadLessonMaterials,
 } from '../controllers/lessons.controller.js'
 
@@ -19,6 +19,7 @@ router.post('/teacher', requireRole('teacher'), asyncHandler(createLesson))
 router.get('/teacher/:id', requireRole('teacher'), asyncHandler(getTeacherLesson))
 router.patch('/teacher/:id', requireRole('teacher'), asyncHandler(updateLesson))
 router.patch('/teacher/:id/status', requireRole('teacher'), asyncHandler(updateLessonStatus))
+router.post('/teacher/:id/classes', requireRole('teacher'), asyncHandler(postLessonToClasses))
 router.delete('/teacher/:id', requireRole('teacher'), asyncHandler(deleteLesson))
 router.post('/teacher/:id/materials', requireRole('teacher'), uploads.array('files', 8), asyncHandler(uploadLessonMaterials))
 router.delete('/teacher/:id/materials/:materialId', requireRole('teacher'), asyncHandler(deleteLessonMaterial))

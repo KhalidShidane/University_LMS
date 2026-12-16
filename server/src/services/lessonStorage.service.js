@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { assertFileIsSafe } from './fileScan.service.js'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { constants, copyFile, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -49,6 +49,14 @@ export async function storeLessonFile(file, extension) {
   await assertFileIsSafe(file.buffer, file.originalname)
   await writeFile(join(lessonDirectory, storedName), file.buffer, { flag: 'wx' })
   return storedName
+}
+
+export async function copyLessonFile(storedName) {
+  const sourcePath = lessonFilePath(storedName)
+  if (!sourcePath) throw Object.assign(new Error('Stored file not found'), { code: 'ENOENT' })
+  const copyName = `${randomUUID()}${fileExtension(storedName)}`
+  await copyFile(sourcePath, join(lessonDirectory, copyName), constants.COPYFILE_EXCL)
+  return copyName
 }
 
 export function lessonFilePath(storedName) {

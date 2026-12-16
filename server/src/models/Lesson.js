@@ -18,6 +18,8 @@ const lessonSchema = new mongoose.Schema({
   status: { type: String, enum: ['draft', 'published', 'archived'], default: undefined, index: true },
   isPublished: { type: Boolean, default: false, index: true },
   order: { type: Number, default: 0, min: 0 },
+  // Same item posted to several classes: each class has its own copy, linked by this id.
+  postGroup: { type: mongoose.Schema.Types.ObjectId, default: undefined, index: { sparse: true } },
 }, { timestamps: true, versionKey: false })
 
 lessonSchema.pre('validate', async function validateClassReference() {

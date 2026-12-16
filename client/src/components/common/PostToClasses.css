@@ -1,0 +1,9 @@
+.post-to-classes { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.post-to-classes legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+.post-to-classes-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.post-to-classes .post-to-class { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; width: auto; margin: 0; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 600; cursor: pointer; }
+.post-to-classes .post-to-class.is-selected { border-color: #16a34a; background: color-mix(in srgb, #16a34a 12%, var(--surface)); }
+.post-to-classes .post-to-class:focus-within { outline: 2px solid #16a34a; outline-offset: 2px; }
+.post-to-classes .post-to-class input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: #16a34a; }
+.post-to-classes .post-to-class:has(input:disabled) { cursor: default; }
+.post-to-classes small { font-size: 11px; line-height: 1.5; opacity: .75; }

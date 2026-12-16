@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BookOpenCheck, KeyRound, Pencil, ShieldCheck, UserRound } from 'lucide-react'
+import { ArrowLeft, BookOpenCheck, KeyRound, Pencil, ShieldCheck, Undo2, UserRound, X } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import api, { apiErrorMessage } from '../../services/api.js'
 import { ErrorState, PageLoading } from '../../components/ui/States.jsx'
 import ProfileAvatar from '../../components/common/ProfileAvatar.jsx'
+import { ClassChips } from '../../components/common/PostToClasses.jsx'
 import './AdminUserDetailsPage.css'
 
 export default function AdminUserDetailsPage({ role }) {
@@ -16,6 +17,7 @@ export default function AdminUserDetailsPage({ role }) {
   const [form, setForm] = useState({ fullName: '', email: '', studentId: '', faculty: '', department: '', departments: [], class: '', assignedClasses: [] })
   const [password, setPassword] = useState('')
   const [courseToAssign, setCourseToAssign] = useState('')
+  const [courseClassIds, setCourseClassIds] = useState([])
   const [assignmentClass, setAssignmentClass] = useState('')
   const [assignmentDepartment, setAssignmentDepartment] = useState('')
   const [loading, setLoading] = useState(true)
@@ -62,9 +64,21 @@ export default function AdminUserDetailsPage({ role }) {
     if (assignments.length) return assignments.map((item) => ({ ...course, class: item.class, teacher: item.teacher }))
     return String(course.teacher?._id || course.teacher || '') === String(person?._id || '') ? [course] : []
   })
-  const availableCourses = courses.filter((course) => course.isActive
-    && !((course.teachingAssignments || []).some((item) => String(item.class?._id || item.class || '') === assignmentClass)
-      || (String(course.class?._id || course.class || '') === assignmentClass && course.teacher)))
+  // One row per course, with every class this teacher teaches it in.
+  const assignedCourseRows = [...assignedCourses.reduce((rows, course) => {
+    const row = rows.get(course._id) || { course, placements: [] }
+    row.placements.push(course)
+    return rows.set(course._id, row)
+  }, new Map()).values()]
+  // The teacher's classes that do not have this course yet.
+  const openClasses = (course) => (person?.assignedClasses || []).filter((item) => {
+    const classId = String(item._id)
+    return !(course.teachingAssignments || []).some((placement) => String(placement.class?._id || placement.class || '') === classId)
+      && !(String(course.class?._id || course.class || '') === classId && course.teacher)
+  })
+  const availableCourses = courses.filter((course) => course.isActive && openClasses(course).length)
+  const selectedCourse = availableCourses.find((course) => course._id === courseToAssign)
+  const selectableClasses = selectedCourse ? openClasses(selectedCourse) : []
   const assignmentClasses = options.classes.filter((item) => String(item.department?._id || item.department) === assignmentDepartment)
 
   async function save(event) {
@@ -103,19 +117,32 @@ export default function AdminUserDetailsPage({ role }) {
     finally { setSaving(false) }
   }
 
+  function chooseCourse(courseId) {
+    const course = availableCourses.find((item) => item._id === courseId)
+    setCourseToAssign(courseId)
+    // Classes usually study a course together: start with all of them and let the admin untick.
+    setCourseClassIds(course ? openClasses(course).map((item) => String(item._id)) : [])
+  }
+
   async function assignCourse(event) {
     event.preventDefault()
     if (!courseToAssign) return toast.error('Choose a course')
-    const classId = assignmentClass
-    if (!classId) return toast.error("Choose one of the teacher's assigned classes")
+    if (!courseClassIds.length) return toast.error('Choose at least one class')
     setSaving(true)
+    let assigned = 0
     try {
-      await api.patch(`/admin/courses/${courseToAssign}/teacher`, { teacherId: person._id, classId })
-      toast.success('Course assigned to teacher')
-      setCourseToAssign(''); setAssignmentClass('')
+      for (const classId of courseClassIds) {
+        await api.patch(`/admin/courses/${courseToAssign}/teacher`, { teacherId: person._id, classId })
+        assigned += 1
+      }
+      toast.success(assigned === 1 ? 'Course assigned to 1 class' : `Course assigned to ${assigned} classes`)
+    } catch (requestError) {
+      toast.error(assigned ? `Assigned to ${assigned} of ${courseClassIds.length} classes. ${apiErrorMessage(requestError)}` : apiErrorMessage(requestError))
+    } finally {
+      setCourseToAssign(''); setCourseClassIds([])
       await load()
-    } catch (requestError) { toast.error(apiErrorMessage(requestError)) }
-    finally { setSaving(false) }
+      setSaving(false)
+    }
   }
 
   const courseAssignmentKey = (course) => `${course._id}:${String(course.class?._id || course.class || '')}`
@@ -128,7 +155,8 @@ export default function AdminUserDetailsPage({ role }) {
   async function saveCourseRemovals() {
     const targets = assignedCourses.filter((course) => pendingCourseRemovals.includes(courseAssignmentKey(course)))
     if (!targets.length) return
-    if (!window.confirm(`Remove ${targets.length} ${targets.length === 1 ? 'course' : 'courses'} from ${person.fullName}?`)) return
+    const summary = targets.map((course) => `${course.name} – ${course.class?.name || 'Class'}`).join('\n')
+    if (!window.confirm(`${person.fullName} will no longer teach:\n\n${summary}`)) return
     setSaving(true)
     let removed = 0
     try {
@@ -137,7 +165,7 @@ export default function AdminUserDetailsPage({ role }) {
         await api.patch(`/admin/courses/${course._id}/teacher`, classId ? { classId } : {})
         removed += 1
       }
-      toast.success(removed === 1 ? 'Course removed from teacher' : `${removed} courses removed from teacher`)
+      toast.success(removed === 1 ? 'Class removed from the course' : `${removed} classes removed`)
       setPendingCourseRemovals([])
     } catch (requestError) {
       toast.error(apiErrorMessage(requestError))
@@ -213,7 +241,7 @@ export default function AdminUserDetailsPage({ role }) {
           </>}
           {role === 'student' && <div><dt>Class</dt><dd>{person.class?.classCode ? `${person.class.classCode} · ${person.class.name}` : '—'}</dd></div>}
           {role === 'teacher' && person.assignedClasses?.length > 0 && <div><dt>Assigned classes ({person.assignedClasses.length})</dt><dd>{person.assignedClasses.map((item) => `${item.classCode} · ${item.name}`).join(', ')}</dd></div>}
-          {role === 'teacher' && <div><dt>Assigned courses</dt><dd>{assignedCourses.length}</dd></div>}
+          {role === 'teacher' && <div><dt>Assigned courses</dt><dd>{assignedCourseRows.length}</dd></div>}
           <div><dt>Account status</dt><dd><span className={`status-pill ${person.isActive ? 'status-complete' : 'status-inactive'}`}>{person.isActive ? 'Active' : 'Inactive'}</span></dd></div>
           <div><dt>Created</dt><dd>{new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(person.createdAt))}</dd></div>
         </dl>
@@ -222,13 +250,19 @@ export default function AdminUserDetailsPage({ role }) {
       <div className="admin-user-side-panels">{editing && <section className="panel"><div className="panel-heading"><div><h2>Edit {role} profile</h2><p>Role is managed by the system and cannot be changed here.</p></div><UserRound size={18} className="panel-heading-icon" /></div><form className="form-grid" onSubmit={save}><label className="form-grid-span">Full name<input required maxLength={160} value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} /></label><label className="form-grid-span">Email<input type="email" required maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>{role === 'student' && <label>Student ID<input required maxLength={40} value={form.studentId} onChange={(event) => setForm({ ...form, studentId: event.target.value })} /></label>}{role === 'student' ? <><label>Faculty<select required value={form.faculty} onChange={(event) => setForm({ ...form, faculty: event.target.value, department: '', class: '' })}><option value="">Choose faculty</option>{options.faculties.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Department<select required value={form.department} disabled={!form.faculty} onChange={(event) => setForm({ ...form, department: event.target.value, class: '' })}><option value="">Choose department</option>{departments.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label className="form-grid-span">Class<select required value={form.class} disabled={!form.department} onChange={(event) => setForm({ ...form, class: event.target.value })}><option value="">Choose class</option>{classes.map((item) => <option key={item._id} value={item._id}>{item.classCode} Â· {item.name}</option>)}</select></label></> : null}<div className="form-actions form-grid-span"><button className="button-primary" disabled={saving}>{saving ? 'Savingâ€¦' : 'Save profile'}</button></div></form></section>}
                 {role === 'teacher' && <><section className="panel teacher-class-assignment-panel"><div className="panel-heading"><div><h2>Step 1 · Assign classes</h2><p>Select a department, then its class. Add more class pairs as needed.</p></div><UserRound size={18} className="panel-heading-icon" /></div><form className="form-grid" onSubmit={saveTeacherClasses}><label>Department<select value={assignmentDepartment} onChange={(event) => { setAssignmentDepartment(event.target.value); setAssignmentClass('') }}><option value="">Choose department</option>{options.departments.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Class<select value={assignmentClass} disabled={!assignmentDepartment} onChange={(event) => setAssignmentClass(event.target.value)}><option value="">Choose class</option>{assignmentClasses.map((item) => <option key={item._id} value={item._id}>{item.classCode} · {item.name}</option>)}</select></label><div className="form-actions form-grid-span"><button type="button" className="button-secondary" disabled={!assignmentDepartment || !assignmentClass} onClick={() => { const classId = assignmentClass; if (form.assignedClasses.includes(classId)) return toast.error('This class is already assigned'); setForm((current) => ({ ...current, departments: [...new Set([...current.departments, assignmentDepartment])], department: current.department || assignmentDepartment, assignedClasses: [...current.assignedClasses, classId] })); setAssignmentClass('') }}>Add class</button></div><div className="form-grid-span"><span className="field-label">Assigned classes ({form.assignedClasses.length})</span><div className="check-options">{form.assignedClasses.map((classId) => { const item = options.classes.find((record) => String(record._id) === classId); if (!item) return null; const dept = options.departments.find((record) => String(record._id) === String(item.department?._id || item.department)); return <span className="check-option" key={classId}>{dept?.name} · {item.classCode} · {item.name}<button type="button" className="icon-button danger-icon" aria-label={`Remove ${item.classCode}`} onClick={() => setForm((current) => { const assignedClasses = current.assignedClasses.filter((value) => value !== classId); const departments = [...new Set(assignedClasses.map((value) => { const found = options.classes.find((record) => String(record._id) === value); return String(found?.department?._id || found?.department || '') }).filter(Boolean))]; return { ...current, assignedClasses, departments, department: departments[0] || '' } })}>×</button></span> })}{!form.assignedClasses.length && <p className="inline-empty">No classes assigned yet.</p>}</div></div><div className="form-actions form-grid-span">{classesDirty && <span className="unsaved-changes-note" role="status">You have unsaved changes</span>}<button className="button-secondary" type="button" disabled={saving || !classesDirty} onClick={() => setForm((current) => ({ ...current, assignedClasses: (person.assignedClasses || []).map((item) => String(item._id || item)), departments: (person.departments?.length ? person.departments : (person.department ? [person.department] : [])).map((item) => String(item._id || item)) }))}>Undo</button><button className="button-primary" disabled={saving || !classesDirty}>{saving ? 'Saving…' : 'Save changes'}</button></div></form></section>
         {person.assignedClasses?.length ? <section className="panel teacher-course-assignment-panel">
-          <div className="panel-heading"><div><h2>Step 2 · Assign courses</h2><p>{person.assignedClasses.length} classes · {assignedCourses.length} assigned courses</p></div><BookOpenCheck size={18} className="panel-heading-icon" /></div>
-          {assignedCourses.length > 0 && <><div className="teacher-assigned-course-list">{assignedCourses.map((course) => { const pendingRemoval = pendingCourseRemovals.includes(courseAssignmentKey(course)); return <div key={courseAssignmentKey(course)} className={pendingRemoval ? 'course-pending-removal' : ''}><span><b>{course.courseCode} · {course.name}</b><small>{course.class?.classCode || 'Class'} · {course.class?.name || ''}{pendingRemoval ? ' · will be removed' : ''}</small></span><span className={`status-pill ${course.isActive ? 'status-complete' : 'status-inactive'}`}>{course.isActive ? 'Active' : 'Inactive'}</span>{!pendingRemoval && <button type="button" className="button-secondary teacher-course-status-button" disabled={saving} onClick={() => toggleAssignedCourse(course)}>{course.isActive ? 'Deactivate' : 'Activate'}</button>}<button type="button" className={`${pendingRemoval ? 'button-secondary' : 'button-quiet danger-icon'} teacher-course-status-button`} disabled={saving} onClick={() => toggleCourseRemoval(course)}>{pendingRemoval ? 'Undo' : 'Remove'}</button></div> })}</div>{pendingCourseRemovals.length > 0 && <div className="form-actions"><span className="unsaved-changes-note" role="status">You have unsaved changes</span><button type="button" className="button-secondary" disabled={saving} onClick={() => setPendingCourseRemovals([])}>Undo</button><button type="button" className="button-primary" disabled={saving} onClick={saveCourseRemovals}>{saving ? 'Saving…' : 'Save changes'}</button></div>}</>}
+          <div className="panel-heading"><div><h2>Step 2 · Assign courses</h2><p>{person.assignedClasses.length} {person.assignedClasses.length === 1 ? 'class' : 'classes'} · {assignedCourseRows.length} assigned {assignedCourseRows.length === 1 ? 'course' : 'courses'}</p></div><BookOpenCheck size={18} className="panel-heading-icon" /></div>
+          {assignedCourseRows.length > 0 && <><div className="teacher-assigned-course-list">{assignedCourseRows.map(({ course, placements }) => <div key={course._id}>
+            <span className="teacher-course-summary"><b>{course.courseCode} · {course.name}</b>
+              <span className="teacher-course-classes">{placements.map((placement) => { const key = courseAssignmentKey(placement); const pendingRemoval = pendingCourseRemovals.includes(key); const label = placement.class ? `${placement.class.classCode} · ${placement.class.name}` : 'No class'; return <span key={key} className={`teacher-course-class ${pendingRemoval ? 'is-pending-removal' : ''}`}>{label}<button type="button" disabled={saving} title={pendingRemoval ? 'Keep this class' : 'Remove this class'} aria-label={`${pendingRemoval ? 'Keep' : 'Remove'} ${label} ${pendingRemoval ? 'in' : 'from'} ${course.name}`} onClick={() => toggleCourseRemoval(placement)}>{pendingRemoval ? <Undo2 size={13} /> : <X size={13} />}</button></span> })}</span>
+            </span>
+            <span className={`status-pill ${course.isActive ? 'status-complete' : 'status-inactive'}`}>{course.isActive ? 'Active' : 'Inactive'}</span>
+            <button type="button" className="button-secondary teacher-course-status-button" disabled={saving} onClick={() => toggleAssignedCourse(course)}>{course.isActive ? 'Deactivate' : 'Activate'}</button>
+          </div>)}</div>{pendingCourseRemovals.length > 0 && <div className="form-actions"><span className="unsaved-changes-note" role="status">You have unsaved changes</span><button type="button" className="button-secondary" disabled={saving} onClick={() => setPendingCourseRemovals([])}>Undo</button><button type="button" className="button-primary" disabled={saving} onClick={saveCourseRemovals}>{saving ? 'Saving…' : 'Save changes'}</button></div>}</>}
           <form className="form-grid teacher-assign-course-form" onSubmit={assignCourse}>
-            <label>Class<select required value={assignmentClass} onChange={(event) => { setAssignmentClass(event.target.value); setCourseToAssign('') }}><option value="">Choose class first</option>{(person.assignedClasses || []).map((item) => <option key={item._id} value={item._id}>{item.classCode} · {item.name}</option>)}</select></label>
-            <label>Course<select required value={courseToAssign} disabled={!assignmentClass} onChange={(event) => setCourseToAssign(event.target.value)}><option value="">Choose a course</option>{availableCourses.map((course) => <option key={course._id} value={course._id}>{course.courseCode} · {course.name}{course.teacher?.fullName ? ` · assigned to ${course.teacher.fullName}` : ''}</option>)}</select></label>
-            {assignmentClass && !availableCourses.length && <p className="form-grid-span inline-empty">No courses available. Create a course from Courses first.</p>}
-            <div className="form-actions form-grid-span"><button className="button-primary" disabled={saving || !availableCourses.length || !assignmentClass}>{saving ? 'Assigning…' : 'Assign course'}</button></div>
+            <label className="form-grid-span">Course<select required value={courseToAssign} onChange={(event) => chooseCourse(event.target.value)}><option value="">Choose a course</option>{availableCourses.map((course) => <option key={course._id} value={course._id}>{course.courseCode} · {course.name}</option>)}</select></label>
+            {selectedCourse && <div className="form-grid-span"><ClassChips legend="Classes that take this course" items={selectableClasses} selected={courseClassIds} onChange={setCourseClassIds} hint="Keep every class that studies it together. Untick a class that does not take it." /></div>}
+            {!availableCourses.length && <p className="form-grid-span inline-empty">Every active course is already assigned in this teacher’s classes. Create a course from Courses first.</p>}
+            <div className="form-actions form-grid-span"><button className="button-primary" disabled={saving || !courseToAssign || !courseClassIds.length}>{saving ? 'Assigning…' : 'Assign course'}</button></div>
           </form>
         </section> : <section className="panel teacher-course-assignment-panel"><h2>Step 2 · Assign courses</h2><p className="inline-empty">Assign at least one class above to choose a course for this teacher.</p></section>}</>}
         {['teacher', 'student'].includes(role) && <section className="panel"><div className="panel-heading"><div><h2>Reset password</h2><p>Set a new password for this {role} account.</p></div><KeyRound size={18} className="panel-heading-icon" /></div><form className="form-grid" onSubmit={resetPassword}><label className="form-grid-span">New password<input required type="password" minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" /></label><div className="form-actions form-grid-span"><button className="button-secondary" disabled={saving}>{saving ? 'Resettingâ€¦' : 'Reset password'}</button></div></form></section>}<section className="panel"><div className="panel-heading"><div><h2>Two-step verification</h2><p>If this user lost their phone and recovery codes, remove two-step verification so they can sign in with their password and set it up again.</p></div></div><button type="button" className="button-secondary" onClick={resetTwoFactor}>Reset two-step verification</button></section></div>

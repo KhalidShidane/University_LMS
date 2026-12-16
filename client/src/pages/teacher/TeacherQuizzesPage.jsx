@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import GradebookExport from '../../components/common/GradebookExport.jsx'
+import PostToClasses, { classesTaughtTogether, postedMessage, statusMessage } from '../../components/common/PostToClasses.jsx'
 import { ArrowDown, ArrowUp, BookOpenCheck, Check, ClipboardList, Clock3, Eye, EyeOff, Pencil, Plus, Send, Timer, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { apiErrorMessage } from '../../services/api.js'
@@ -19,6 +20,10 @@ export default function TeacherQuizzesPage() {
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [alsoClasses, setAlsoClasses] = useState([])
+  const [courses, setCourses] = useState([])
+  // Only classes the teacher can still post to; classes that study together start ticked.
+  const togetherWith = (classId) => classesTaughtTogether(courses, classId).filter((id) => classes.some((item) => String(item._id) === id))
   const [attemptsFor, setAttemptsFor] = useState(null)
   const [attempts, setAttempts] = useState([])
   const [grading, setGrading] = useState(null)
@@ -27,17 +32,18 @@ export default function TeacherQuizzesPage() {
   async function load() {
     setLoading(true); setError('')
     try {
-      const [quizResponse, classResponse] = await Promise.all([api.get('/teacher/quizzes'), api.get('/teacher/classes')])
+      const [quizResponse, classResponse, courseResponse] = await Promise.all([api.get('/teacher/quizzes'), api.get('/teacher/classes'), api.get('/teacher/courses')])
+      setCourses(courseResponse.data.courses)
       setQuizzes(quizResponse.data.quizzes); setClasses(classResponse.data.classes)
     } catch (e) { setError(apiErrorMessage(e)) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
 
   const totalMarks = useMemo(() => form?.questions.reduce((sum, question) => sum + (Number(question.marks) || 0), 0) || 0, [form])
-  function beginCreate() { setEditing(null); setForm(emptyForm(classes[0]?._id || '')) }
+  function beginCreate() { setAlsoClasses(togetherWith(classes[0]?._id)); setEditing(null); setForm(emptyForm(classes[0]?._id || '')) }
   function beginEdit(quiz) {
     if (quiz.attemptsCount > 0) return toast.error('Questions are locked because students have started this quiz.')
-    setEditing(quiz)
+    setAlsoClasses([]); setEditing(quiz)
     setForm({ title: quiz.title, description: quiz.description || '', instructions: quiz.instructions || '', classId: quiz.classId?._id || quiz.classId || quiz.class?._id || quiz.class, durationMinutes: quiz.durationMinutes, status: quiz.status, showResults: quiz.showResults, questions: quiz.questions.map((q) => ({ questionType: q.questionType || 'multiple_choice', questionText: q.questionText || q.prompt, options: q.options || [], correctAnswer: q.correctAnswer ?? q.correctOption ?? 0, marks: q.marks || q.points || 1 })) })
   }
   function changeQuestion(index, field, value) { setForm((current) => ({ ...current, questions: current.questions.map((q, i) => i === index ? { ...q, [field]: value } : q) })) }
@@ -52,15 +58,16 @@ export default function TeacherQuizzesPage() {
     event.preventDefault(); setSaving(true)
     const payload = { ...form, durationMinutes: Number(form.durationMinutes), startDate: new Date().toISOString(), endDate: null, questions: form.questions.map((q, order) => ({ ...q, order, marks: Number(q.marks), correctAnswer: q.questionType === 'true_false' ? q.correctAnswer === true || q.correctAnswer === 'true' : Number(q.correctAnswer) })) }
     try {
-      if (editing) await api.put(`/teacher/quizzes/${editing._id}`, payload)
-      else await api.post('/teacher/quizzes', payload)
-      toast.success(editing ? 'Quiz updated' : 'Quiz created')
+      const saved = editing ? (await api.put(`/teacher/quizzes/${editing._id}`, payload)).data.quiz : (await api.post('/teacher/quizzes', payload)).data.quiz
+      setEditing(saved) // if posting to the other classes fails, saving again retries instead of creating a duplicate
+      const shared = alsoClasses.length ? (await api.post(`/teacher/quizzes/${saved._id}/classes`, { classIds: alsoClasses })).data : null
+      toast.success(postedMessage(editing ? 'Quiz updated' : 'Quiz created', shared))
       setEditing(null); setForm(null); await load()
     } catch (e) { toast.error(apiErrorMessage(e)) } finally { setSaving(false) }
   }
   async function setStatus(quiz, status) {
     if (status === 'published' && quiz.status === 'closed' && !window.confirm(`Reopen “${quiz.title}” for students? They will be able to start new attempts while the quiz is open. Existing attempts and results will be kept.`)) return
-    try { await api.patch(`/teacher/quizzes/${quiz._id}/status`, { status }); toast.success(`Quiz ${status}`); await load() } catch (e) { toast.error(apiErrorMessage(e)) }
+    try { const { data } = await api.patch(`/teacher/quizzes/${quiz._id}/status`, { status }); toast.success(statusMessage(`Quiz ${status}`, data.copiesUpdated)); await load() } catch (e) { toast.error(apiErrorMessage(e)) }
   }
   async function toggleResults(quiz) {
     try { await api.patch(`/teacher/quizzes/${quiz._id}/results`, { showResults: !quiz.showResults }); toast.success(quiz.showResults ? 'Results hidden from students' : 'Results released to students'); await load() } catch (e) { toast.error(apiErrorMessage(e)) }
@@ -84,7 +91,8 @@ export default function TeacherQuizzesPage() {
     <div className="section-title-row"><div><div className="section-kicker">ASSESSMENT MANAGEMENT</div><h1>Quizzes & exams</h1><p>Create timed assessments, review attempts, and release results to your classes.</p></div><div className="section-title-actions"><GradebookExport type="quizzes" /><button className="button-primary" onClick={beginCreate}><Plus size={16} /> Build a quiz</button></div></div>
     {form && <section className="panel quiz-builder-panel"><div className="panel-heading"><div><span className="section-kicker">QUESTION BUILDER</span><h2>{editing ? 'Edit quiz' : 'Create a quiz'}</h2><p>Choose a class, set a time limit, then add questions and marks.</p></div><button className="icon-button" onClick={() => { setForm(null); setEditing(null) }} aria-label="Close builder"><X size={18} /></button></div>
       <form className="quiz-builder-form" onSubmit={saveQuiz}>
-        <div className="quiz-builder-grid"><label>Quiz title<input required maxLength="160" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label>Class<select required value={form.classId} onChange={(e) => setForm({ ...form, classId: e.target.value })}><option value="">Choose class</option>{classes.map((item) => <option value={item._id} key={item._id}>{item.classCode} · {item.name}</option>)}</select></label><label>Duration (minutes)<input required type="number" min="1" max="600" value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })} /></label><label>Save status<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="draft">Draft</option><option value="published">Publish now</option><option value="closed">Closed</option></select></label></div>
+        <div className="quiz-builder-grid"><label>Quiz title<input required maxLength="160" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label>Class<select required value={form.classId} onChange={(e) => { setForm({ ...form, classId: e.target.value }); setAlsoClasses(editing ? [] : togetherWith(e.target.value)) }}><option value="">Choose class</option>{classes.map((item) => <option value={item._id} key={item._id}>{item.classCode} · {item.name}</option>)}</select></label><label>Duration (minutes)<input required type="number" min="1" max="600" value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })} /></label><label>Save status<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="draft">Draft</option><option value="published">Publish now</option><option value="closed">Closed</option></select></label></div>
+        <PostToClasses editing={Boolean(editing)} current={classes.find((item) => String(item._id) === String(form.classId))} others={form.classId ? classes.filter((item) => String(item._id) !== String(form.classId)) : []} selected={alsoClasses} onChange={setAlsoClasses} />
         <label>Description<textarea rows="2" maxLength="5000" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label><label>Student instructions<textarea rows="3" maxLength="5000" value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></label>
         <div className="quiz-question-builder-heading"><div><h3>Questions</h3><p>{form.questions.length} questions · {totalMarks} total marks</p></div><button className="button-secondary" type="button" onClick={() => setForm({ ...form, questions: [...form.questions, emptyQuestion()] })}><Plus size={15} /> Add question</button></div>
         <div className="quiz-question-builder">{form.questions.map((question, index) => <article className="quiz-question-editor" key={index}><div className="quiz-question-editor-top"><b>Question {index + 1}</b><div><button type="button" className="icon-button" onClick={() => moveQuestion(index, -1)} disabled={index === 0} aria-label="Move question up"><ArrowUp size={15} /></button><button type="button" className="icon-button" onClick={() => moveQuestion(index, 1)} disabled={index === form.questions.length - 1} aria-label="Move question down"><ArrowDown size={15} /></button><button type="button" className="icon-button danger-icon" onClick={() => setForm({ ...form, questions: form.questions.filter((_, i) => i !== index) })} disabled={form.questions.length === 1} aria-label="Remove question"><Trash2 size={15} /></button></div></div>

@@ -11,14 +11,14 @@ import { getCourseCover, listTeacherCourses } from '../controllers/courses.contr
 import {
   addAssignmentAttachments, createTeacherAssignment, downloadAssignmentSubmission,
   getTeacherAssignment, getTeacherSubmission, gradeTeacherSubmission,
-  listTeacherAssignmentSubmissions, listTeacherAssignments,
+  listTeacherAssignmentSubmissions, listTeacherAssignments, postAssignmentToClasses,
   updateTeacherAssignment, updateTeacherAssignmentStatus,
 } from '../controllers/assignments.controller.js'
 import { maxAssignmentAttachments, maxAttachmentBytes } from '../services/assignmentFiles.service.js'
 import { auditMutations } from '../middleware/requestSecurity.middleware.js'
 import {
   createTeacherQuiz, getTeacherQuiz, gradeTeacherQuizAnswer, listTeacherQuizAttempts,
-  listTeacherQuizzesV2, updateTeacherQuiz, updateTeacherQuizStatus, updateQuizResults,
+  listTeacherQuizzesV2, postQuizToClasses, updateTeacherQuiz, updateTeacherQuizStatus, updateQuizResults,
 } from '../controllers/quizzes.controller.js'
 
 const router = Router()
@@ -44,6 +44,7 @@ router.get('/assignments/:id', asyncHandler(getTeacherAssignment))
 router.put('/assignments/:id', asyncHandler(updateTeacherAssignment))
 router.patch('/assignments/:id', asyncHandler(updateTeacherAssignment))
 router.patch('/assignments/:id/status', asyncHandler(updateTeacherAssignmentStatus))
+router.post('/assignments/:id/classes', asyncHandler(postAssignmentToClasses))
 router.get('/assignments/:id/submissions', asyncHandler(listTeacherAssignmentSubmissions))
 router.post('/assignments/:id/attachments', attachmentUpload.array('files', maxAssignmentAttachments), asyncHandler(addAssignmentAttachments))
 router.get('/submissions', asyncHandler(listTeacherSubmissions))
@@ -58,6 +59,7 @@ router.get('/quizzes/:id', asyncHandler(getTeacherQuiz))
 router.put('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id/status', asyncHandler(updateTeacherQuizStatus))
+router.post('/quizzes/:id/classes', asyncHandler(postQuizToClasses))
 router.get('/quizzes/:id/attempts', asyncHandler(listTeacherQuizAttempts))
 router.patch('/attempts/:attemptId/grade', asyncHandler(gradeTeacherQuizAnswer))
 router.patch('/quizzes/:id/results', asyncHandler(updateQuizResults))
