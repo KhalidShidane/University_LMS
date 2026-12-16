@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Activity, BarChart3, BookOpenCheck, Building2, CheckSquare2, ChevronDown, CircleHelp, GraduationCap, LayoutDashboard, LogOut, Megaphone, Menu, MessageSquare, Moon, NotebookPen, School, Settings, ShieldCheck, Sun, UserRound, UsersRound, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import ProfileAvatar from '../common/ProfileAvatar.jsx'
 import toast from 'react-hot-toast'
 import NotificationBell from '../common/NotificationBell.jsx'
+import useHideOnScroll from '../../hooks/useHideOnScroll.js'
 import api from '../../services/api.js'
 
 const navigation = {
@@ -57,6 +58,8 @@ export default function AppShell() {
   // changes another user's dashboard on the same browser.
   const [dark, setDark] = useState(() => user.theme === 'dark')
   const [currentSemester, setCurrentSemester] = useState('')
+  const topbarRef = useRef(null)
+  useHideOnScroll(topbarRef, location.pathname)
   const pathParts = location.pathname.split('/').filter(Boolean)
   const page = ['students', 'teachers'].includes(pathParts.at(-2)) ? pathParts.at(-2) : pathParts.at(-1)
 
@@ -100,7 +103,7 @@ export default function AppShell() {
       </aside>
       {mobileOpen && <button className="sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
       <div className="app-main">
-        <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="topbar-context">Workspace <span>/</span> <b>{pageNames[page] || 'Overview'}</b></span></div><div className="topbar-right"><span className="topbar-date">{new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date())}</span><span className="topbar-divider" /><NotificationBell /><button className="icon-button topbar-theme-toggle" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user.role !== 'admin' && <button className="help-button" onClick={() => navigate('/app/messages?help=1')}><CircleHelp size={17} /><span>Help</span></button>}<ProfileAvatar user={user} size="small" className="topbar-avatar" /></div></header>
+        <header className="topbar" ref={topbarRef}><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="topbar-context">Workspace <span>/</span> <b>{pageNames[page] || 'Overview'}</b></span></div><div className="topbar-right"><span className="topbar-date">{new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date())}</span><span className="topbar-divider" /><NotificationBell /><button className="icon-button topbar-theme-toggle" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user.role !== 'admin' && <button className="help-button" onClick={() => navigate('/app/messages?help=1')}><CircleHelp size={17} /><span>Help</span></button>}<ProfileAvatar user={user} size="small" className="topbar-avatar" /></div></header>
         <main className="page-content"><Outlet /></main>
         <footer className="app-footer"><span>Hormuud University Learning Management System <span>·</span> Secure academic workspace</span><span>© 2026 Hormuud University</span></footer>
       </div>

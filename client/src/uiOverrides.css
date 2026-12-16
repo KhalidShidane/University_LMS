@@ -156,3 +156,14 @@ img, video, canvas, svg { max-width: 100%; }
 
 /* Account security forms: keep inputs a readable width on wide screens. */
 .account-security-panel .two-factor-setup { max-width: 520px; }
+
+/* ================================================================
+   Mobile header: slides away on scroll down, returns on scroll up
+   ================================================================ */
+@media (max-width: 760px) {
+  /* "hidden" turns body into its own scroll box, which stops the sticky header from sticking. */
+  body { overflow-x: clip; }
+  .topbar { transition: transform .28s cubic-bezier(.22, .8, .3, 1); }
+  .topbar[data-hidden='true']:not(:has(:focus-visible)) { transform: translateY(calc(-100% - 2px)); }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
