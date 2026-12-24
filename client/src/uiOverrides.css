@@ -7,26 +7,26 @@
 .topbar-theme-toggle:hover { color: var(--blue); background: var(--surface-2); }
 .bulk-import-panel { display: grid; gap: 12px; }
 .bulk-template-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.bulk-template-links .button-secondary { min-height: 34px; font-size: 9px; }
+.bulk-template-links .button-secondary { min-height: 34px; font-size: max(9px, var(--fs-floor, 0px)); }
 .bulk-import-form { display: grid; grid-template-columns: minmax(130px,.7fr) minmax(220px,1.4fr) auto; align-items: end; gap: 10px; }
-.bulk-import-form label { display: grid; gap: 6px; color: var(--ink-2); font-size: 9px; font-weight: 650; }
-.bulk-import-form input,.bulk-import-form select { width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: 10px; }
-.bulk-import-form .button-primary { min-height: 36px; font-size: 9px; white-space: nowrap; }
-.bulk-import-result { display: grid; gap: 7px; color: var(--ink-2); font-size: 10px; }
+.bulk-import-form label { display: grid; gap: 6px; color: var(--ink-2); font-size: max(9px, var(--fs-floor, 0px)); font-weight: 650; }
+.bulk-import-form input,.bulk-import-form select { width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: max(10px, var(--fs-floor, 0px)); }
+.bulk-import-form .button-primary { min-height: 36px; font-size: max(9px, var(--fs-floor, 0px)); white-space: nowrap; }
+.bulk-import-result { display: grid; gap: 7px; color: var(--ink-2); font-size: max(10px, var(--fs-floor, 0px)); }
 .bulk-import-result details { color: #a14838; }
 .bulk-import-result summary { cursor: pointer; }
 .bulk-import-result ul { display: grid; gap: 4px; max-height: 180px; overflow: auto; padding-left: 20px; }
 .semester-manager { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
-.semester-manager > div:first-child b { color: var(--ink-2); font-size: 10px; }
-.semester-manager > div:first-child p { margin: 4px 0 0; color: var(--muted); font-size: 9px; }
+.semester-manager > div:first-child b { color: var(--ink-2); font-size: max(10px, var(--fs-floor, 0px)); }
+.semester-manager > div:first-child p { margin: 4px 0 0; color: var(--muted); font-size: max(9px, var(--fs-floor, 0px)); }
 .semester-manager > form { display: flex; gap: 8px; }
-.semester-manager input { flex: 1; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: 10px; }
-.semester-manager .button-secondary { min-height: 34px; font-size: 9px; white-space: nowrap; }
+.semester-manager input { flex: 1; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: max(10px, var(--fs-floor, 0px)); }
+.semester-manager .button-secondary { min-height: 34px; font-size: max(9px, var(--fs-floor, 0px)); white-space: nowrap; }
 .semester-option-list { display: flex; flex-wrap: wrap; gap: 7px; }
-.semester-option { display: flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 4px 2px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font-size: 9px; }
-.semester-option .button-quiet { min-height: 24px; color: var(--red); font-size: 8px; }
+.semester-option { display: flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 4px 2px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font-size: max(9px, var(--fs-floor, 0px)); }
+.semester-option .button-quiet { min-height: 24px; color: var(--red); font-size: max(8px, var(--fs-floor-xs, 0px)); }
 @media(max-width:600px) { .bulk-import-form { grid-template-columns: 1fr; }.bulk-import-form .button-primary { width: 100%; } }
-.teacher-open-class{display:inline-flex;align-items:center;gap:7px;margin-top:8px;min-height:31px;padding:0 10px;font-size:10px}.teacher-class-courses{padding:16px;margin-bottom:14px}.teacher-class-course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.teacher-class-course-card{display:grid;gap:16px;align-content:space-between;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.teacher-class-course-card h3{margin:5px 0;color:var(--ink);font-size:14px}.teacher-class-course-card p{margin:0 0 6px;color:var(--muted);font-size:10px}.teacher-class-course-card small{color:var(--muted);font-size:10px}.teacher-class-course-card .button-primary{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:34px;font-size:10px}
+.teacher-open-class{display:inline-flex;align-items:center;gap:7px;margin-top:8px;min-height:31px;padding:0 10px;font-size:max(10px, var(--fs-floor, 0px))}.teacher-class-courses{padding:16px;margin-bottom:14px}.teacher-class-course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.teacher-class-course-card{display:grid;gap:16px;align-content:space-between;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.teacher-class-course-card h3{margin:5px 0;color:var(--ink);font-size:14px}.teacher-class-course-card p{margin:0 0 6px;color:var(--muted);font-size:max(10px, var(--fs-floor, 0px))}.teacher-class-course-card small{color:var(--muted);font-size:max(10px, var(--fs-floor, 0px))}.teacher-class-course-card .button-primary{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:34px;font-size:max(10px, var(--fs-floor, 0px))}
 .teacher-class-course-image{display:grid;place-items:center;width:100%;height:110px;overflow:hidden;border-radius:8px;color:var(--blue);background:var(--surface-soft,#eef2f7)}.teacher-class-course-image img{display:block;width:100%;height:100%;object-fit:cover}
 
 /* Lesson & course cards: large gradient cover (in place of a cover image) above a clean body.
@@ -149,8 +149,8 @@ img, video, canvas, svg { max-width: 100%; }
   .section-title-row > :is(button, a, .section-title-actions) { width: 100%; justify-content: center; }
   select, input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), textarea { max-width: 100%; }
   .assignment-filters > *, .analytics-filters > *, .lesson-toolbar > * { flex: 1 1 100%; min-width: 0 !important; width: 100%; }
-  .modal-backdrop { padding: 12px !important; }
-  .modal-backdrop > section, .modal-backdrop > .panel { width: min(100%, calc(100vw - 24px)) !important; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .modal-backdrop:not(.qr-backdrop) { padding: 12px !important; }
+  .modal-backdrop:not(.qr-backdrop) > section, .modal-backdrop:not(.qr-backdrop) > .panel { width: min(100%, calc(100vw - 24px)) !important; max-height: calc(100vh - 24px); overflow-y: auto; }
   .app-footer { flex-wrap: wrap; gap: 6px; padding-left: 14px; padding-right: 14px; }
 }
 
@@ -167,3 +167,114 @@ img, video, canvas, svg { max-width: 100%; }
   .topbar[data-hidden='true']:not(:has(:focus-visible)) { transform: translateY(calc(-100% - 2px)); }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
+
+/* ================================================================
+   Mobile polish: one place for phone-only fixes across the app.
+   ================================================================ */
+@media (max-width: 600px) {
+  /* Student class banner: text gets the full width, the button sits below it. */
+  .student-class-banner > div:nth-child(2) { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  .student-class-banner span { display: block; letter-spacing: .06em; }
+  .student-class-banner .banner-action { margin: 4px 0 0 58px; min-height: 40px; }
+
+  /* Top bar: show only the current page, on one line. */
+  .topbar-left { min-width: 0; }
+  .topbar-context { min-width: 0; overflow: hidden; font-size: 0; white-space: nowrap; text-overflow: ellipsis; }
+  .topbar-context > span { display: none; }
+  .topbar-context b { font-size: 14px; }
+
+  /* Course cards: a shorter cover so more fits on screen. */
+  .student-lessons-page .student-lesson-card .lesson-cover.gradient-cover { height: 120px; min-height: 120px; flex-basis: 120px; }
+  .teacher-lessons-page .teacher-lesson-cover.gradient-cover { height: 120px; min-height: 120px; }
+
+  /* Analytics dates: two columns and a small refresh button, not a wide empty bar. */
+  .analytics-filters { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+  .analytics-filters:not(:has(> label:nth-of-type(3))) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+  .analytics-filters > .analytics-refresh { justify-self: end; }
+  .analytics-filters select { width: 100%; min-width: 0 !important; }
+  .analytics-filters > * { width: auto !important; }
+  .analytics-filters > .analytics-refresh { width: 40px !important; height: 40px; padding: 0; justify-content: center; border-radius: 8px; }
+  .analytics-filters input[type="date"] { width: 100%; min-width: 0; }
+
+  /* Assignment filters: search on its own row, filters two by two, never cut off. */
+  .assignment-filters { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .assignment-filters > * { width: 100% !important; min-width: 0 !important; }
+  .assignment-filters > .search-field { grid-column: 1 / -1; }
+  .assignment-filters > select:last-child:nth-child(even) { grid-column: 1 / -1; }
+
+  /* Small lists: icons keep their size next to long titles. */
+  .lesson-mini-list > button > svg, .upcoming-icon, .quick-action-icon { flex: none; }
+  .lesson-mini-list > button { align-items: flex-start; }
+  .lesson-mini-list > button > .status-pill { flex: none; }
+
+  /* Filters and selects read left to right. */
+  main select, .modal-backdrop select { padding-left: 12px !important; text-align: left; text-align-last: left; }
+}
+
+/* Phones and tablets: tables keep their columns and scroll sideways; nothing inside a cell breaks into pieces. */
+@media (max-width: 1100px) {
+  main :is(.table-scroll, .data-table-wrap, .audit-table-wrap) { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  main :is(.table-scroll, .data-table-wrap, .audit-table-wrap) :is(th, td) { white-space: nowrap; }
+  main :is(.table-scroll, .data-table-wrap, .audit-table-wrap) td * { white-space: nowrap; }
+  main :is(.admin-row-actions, .course-row-actions, .row-actions, .table-actions) { display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 6px; }
+  main :is(.admin-row-actions, .course-row-actions, .row-actions, .table-actions) > * { flex: none; }
+}
+
+/* Audit logs: filter inputs keep their border; the table and pagination stack. */
+.audit-filters > input:not([type="checkbox"]):not([type="radio"]) { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.audit-table-card { display: block; }
+@media (max-width: 760px) {
+  .audit-filters > :is(input, label) { height: 40px; }
+  .audit-filters > .icon-button { grid-column: -2; justify-self: end; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; }
+}
+/* Lists built on grid shrink to the screen instead of growing with long names. */
+.compact-user-list, .upcoming-list { grid-template-columns: minmax(0, 1fr); }
+.compact-user { min-width: 0; }
+@media (max-width: 420px) {
+  .panel-heading { flex-wrap: wrap; row-gap: 6px; }
+  .panel-heading > div:first-child { flex: 1 1 190px; min-width: 0; }
+}
+@media (max-width: 760px) {
+  :is(main, .modal-backdrop) small { font-size: max(.8em, 11.5px); }
+}
+
+/* Metric cards: the note always sits under the number, so a two-line label can never cover it. */
+.metric-card .metric-note { position: static; margin-top: 4px; color: color-mix(in srgb, var(--muted) 72%, var(--ink)); line-height: 1.4; }
+.metric-card { min-height: 0; }
+/* Tablets and small laptops keep the sidebar, so four cards in a row get too narrow. */
+@media (min-width: 761px) and (max-width: 960px) {
+  .metrics-four:not(.analytics-stat-sheet) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Profile and user details: two columns only once there is room next to the sidebar. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .profile-page-grid, .admin-user-details-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Select text starts on the left at every size, like the text in inputs. */
+main select, .modal-backdrop select { padding-left: 12px !important; text-align: left; text-align-last: left; }
+
+/* Teacher assignments: tidy filter row and side-by-side card buttons. */
+.assignment-card-actions { flex-wrap: nowrap; gap: 8px; }
+.assignment-card-actions > :is(a, button) { flex: 1 1 0; min-width: 0; justify-content: center; }
+@media (min-width: 761px) {
+  .assignment-filters { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .assignment-filters > * { width: 100% !important; min-width: 0 !important; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .assignment-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .assignment-filters > .search-field { grid-column: 1 / -1; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .assignment-card-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Teacher lessons: toolbar items keep their size; card actions form a tidy two-column grid. */
+.lesson-toolbar { flex-wrap: nowrap; }
+.lesson-toolbar > .search-field { flex: 1 1 auto; min-width: 0; }
+.lesson-toolbar > select { flex: 0 0 160px; width: 160px !important; min-width: 0 !important; }
+.lesson-toolbar > .toolbar-note { flex: none; white-space: nowrap; }
+.lesson-card-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lesson-card-actions > button { width: 100%; min-height: 36px; justify-content: center; }
+@media (max-width: 760px) { .lesson-toolbar { flex-wrap: wrap; } .lesson-toolbar > .search-field { flex-basis: 100%; } .lesson-toolbar > select { flex: 1 1 auto; } }
+@media (min-width: 761px) and (max-width: 900px) { .lesson-management-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 761px) and (max-width: 1100px) { .admin-chart-grid { grid-template-columns: minmax(0, 1fr); } }

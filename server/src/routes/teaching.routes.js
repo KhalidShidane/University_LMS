@@ -17,11 +17,12 @@ import {
 import { maxAssignmentAttachments, maxAttachmentBytes } from '../services/assignmentFiles.service.js'
 import { auditMutations } from '../middleware/requestSecurity.middleware.js'
 import {
-  createTeacherQuiz, getTeacherQuiz, gradeTeacherQuizAnswer, listTeacherQuizAttempts,
-  listTeacherQuizzesV2, postQuizToClasses, updateTeacherQuiz, updateTeacherQuizStatus, updateQuizResults,
+  createTeacherQuiz, downloadQuizTemplate, getTeacherQuiz, gradeTeacherQuizAnswer, importQuizTemplate, listTeacherQuizAttempts,
+  listTeacherQuizzesV2, postQuizToClasses, reopenTeacherQuizAttempt, updateTeacherQuiz, updateTeacherQuizOpen, updateTeacherQuizStatus, updateQuizResults,
 } from '../controllers/quizzes.controller.js'
 
 const router = Router()
+const quizTemplateUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } })
 const attachmentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxAttachmentBytes, files: maxAssignmentAttachments } })
 router.use(requireAuth, requireRole('teacher'), auditMutations)
 router.get('/overview', asyncHandler(getTeacherMetrics))
@@ -53,14 +54,18 @@ router.get('/submissions/:id/file', asyncHandler(downloadAssignmentSubmission))
 router.get('/submissions/:submissionId/download', asyncHandler(downloadAssignmentSubmission))
 router.patch('/submissions/:id/grade', asyncHandler(gradeTeacherSubmission))
 router.patch('/submissions/:submissionId/grade', asyncHandler(gradeTeacherSubmission))
+router.get('/quizzes/templates/:type', asyncHandler(downloadQuizTemplate))
+router.post('/quizzes/import/:type', quizTemplateUpload.single('file'), asyncHandler(importQuizTemplate))
 router.get('/quizzes', asyncHandler(listTeacherQuizzesV2))
 router.post('/quizzes', asyncHandler(createTeacherQuiz))
 router.get('/quizzes/:id', asyncHandler(getTeacherQuiz))
 router.put('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id/status', asyncHandler(updateTeacherQuizStatus))
+router.patch('/quizzes/:id/open', asyncHandler(updateTeacherQuizOpen))
 router.post('/quizzes/:id/classes', asyncHandler(postQuizToClasses))
 router.get('/quizzes/:id/attempts', asyncHandler(listTeacherQuizAttempts))
 router.patch('/attempts/:attemptId/grade', asyncHandler(gradeTeacherQuizAnswer))
+router.post('/attempts/:attemptId/reopen', asyncHandler(reopenTeacherQuizAttempt))
 router.patch('/quizzes/:id/results', asyncHandler(updateQuizResults))
 export default router

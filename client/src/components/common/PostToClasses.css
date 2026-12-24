@@ -6,4 +6,4 @@
 .post-to-classes .post-to-class:focus-within { outline: 2px solid #16a34a; outline-offset: 2px; }
 .post-to-classes .post-to-class input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: #16a34a; }
 .post-to-classes .post-to-class:has(input:disabled) { cursor: default; }
-.post-to-classes small { font-size: 11px; line-height: 1.5; opacity: .75; }
+.post-to-classes small { font-size: max(11px, var(--fs-floor, 0px)); line-height: 1.5; opacity: .75; }

@@ -1,7 +1,7 @@
-/* Button system (loaded last): one consistent, pill-shaped look for every button in the app.
+/* Button system (loaded last): one consistent look for every button in the app, with 8px corners.
    Sizes set by page-specific rules still apply; this file owns shape, colour and interaction. */
 :root {
-  --btn-radius: 999px;
+  --btn-radius: 8px;
   --btn-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
   --btn-primary-bg: linear-gradient(135deg, #22c06c 0%, var(--primary) 52%, #12925a 100%);
   --btn-primary-bg-hover: linear-gradient(135deg, #2bd07a 0%, #19b05d 52%, #0f8450 100%);

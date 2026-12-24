@@ -21,7 +21,7 @@ import {
 import { maxSubmissionBytes } from '../services/assignmentFiles.service.js'
 import {
   getStudentQuiz, getStudentQuizAttempt, getStudentQuizResult, getStudentQuizReview, listStudentQuizzesV2,
-  saveStudentQuizAnswers, startStudentQuiz, submitStudentQuizAttempt,
+  saveStudentQuizAnswers, startStudentQuiz, submitStudentQuizAttempt, recordStudentQuizLeave,
 } from '../controllers/quizzes.controller.js'
 import { studentAnalyticsPerformance } from '../controllers/analytics.controller.js'
 import { auditMutations } from '../middleware/requestSecurity.middleware.js'
@@ -58,6 +58,7 @@ router.post('/quizzes/:id/start', asyncHandler(startStudentQuiz))
 router.get('/quizzes/:id/attempt', asyncHandler(getStudentQuizAttempt))
 router.put('/attempts/:attemptId/answers', asyncHandler(saveStudentQuizAnswers))
 router.post('/attempts/:attemptId/submit', asyncHandler(submitStudentQuizAttempt))
+router.post('/attempts/:attemptId/leave', asyncHandler(recordStudentQuizLeave))
 router.get('/attempts/:attemptId/result', asyncHandler(getStudentQuizResult))
 router.get('/attempts/:attemptId/review', asyncHandler(getStudentQuizReview))
 router.post('/quiz-attempts/:attemptId/submit', asyncHandler(submitQuizAttempt))

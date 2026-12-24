@@ -1,1 +1,12 @@
 .assignment-detail-layout.assignment-result-layout{grid-template-columns:minmax(0,760px);justify-content:center}
+
+/* Submit button sits under the drop zone. */
+.assignment-upload-footer { justify-content: flex-end; }
+.assignment-upload-footer .button-primary { min-height: 40px; }
+@media (max-width: 600px) { .assignment-upload-footer { align-items: stretch; } .assignment-upload-footer .button-primary { width: 100%; justify-content: center; } }
+/* Phones: the file name takes its own line, the download button sits under it. */
+@media (max-width: 600px) {
+  .student-submitted-file { align-items: center; }
+  .student-submitted-file > span { flex: 1 1 calc(100% - 30px); min-width: 0; }
+  .student-submitted-file .button-secondary { min-height: 36px; }
+}

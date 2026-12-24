@@ -1,8 +1,11 @@
 import mongoose from 'mongoose'
 import Class from '../models/Class.js'
-import Quiz from '../models/Quiz.js'
+import Quiz, { maxQuestions, quizTotalMarks } from '../models/Quiz.js'
 import QuizAttempt from '../models/QuizAttempt.js'
+import { nextSelectionSlot } from '../models/QuizSelectionCounter.js'
 import User from '../models/User.js'
+import { allocateQuestions, bankByType, countsFor, distinctCapacity, questionTypes, setKey, shuffle, toQuestionSet } from '../services/quizSelection.service.js'
+import { importQuizQuestions, quizTemplate } from '../services/quizImport.service.js'
 import { cached } from '../services/cache.service.js'
 import { createNotification, notifyClassStudents, notifyUsers } from '../services/notifications.service.js'
 import { postToClasses, syncCopiesStatus } from '../services/postToClasses.service.js'
@@ -63,20 +66,100 @@ function safeQuestion(question, includeCorrect = false) {
   return result
 }
 
+function selectionSummary(quiz) {
+  const bank = bankByType(quiz.questions || [])
+  const counts = countsFor(quiz)
+  return {
+    enabled: Boolean(quiz.selection?.enabled),
+    counts: Object.fromEntries(questionTypes.map((type) => [type, Number(quiz.selection?.counts?.[type] || 0)])),
+    marks: Object.fromEntries(questionTypes.map((type) => [type, Number(quiz.selection?.marks?.[type] || 1)])),
+    bank: Object.fromEntries(questionTypes.map((type) => [type, bank[type].length])),
+    perStudent: questionTypes.reduce((sum, type) => sum + counts[type], 0),
+    // Students who can start before any question is shared with another student.
+    distinctStudents: distinctCapacity(quiz),
+  }
+}
+
+const isQuizOpen = (quiz) => !quiz.waitForTeacher || Boolean(quiz.openedAt)
+
 function safeQuiz(quiz, { includeCorrect = false } = {}) {
   const value = typeof quiz.toObject === 'function' ? quiz.toObject() : quiz
   const status = value.status || (value.isPublished ? 'published' : 'draft')
+  const { selectionSeed, ...rest } = value
+  const selection = selectionSummary(value)
   return {
-    ...value,
+    ...rest,
     classId: value.class,
     teacherId: value.createdBy,
     startDate: value.availableFrom,
     endDate: value.dueDate,
-    totalMarks: value.questions.reduce((sum, question) => sum + Number(question.points || 0), 0),
+    totalMarks: quizTotalMarks(value),
+    questionCount: selection.perStudent,
+    selection,
+    lockdown: value.lockdown !== false,
+    waitForTeacher: Boolean(value.waitForTeacher),
+    instantReview: Boolean(value.instantReview),
+    allowBack: Boolean(value.allowBack),
+    openedAt: value.openedAt || null,
+    // Students may start (subject to dates and attempts): not waiting for the teacher to open it.
+    isOpen: isQuizOpen(value),
+    maxWarnings: value.maxWarnings ?? 2,
     status,
     showResults: Boolean(value.showResults),
     questions: [...value.questions].sort((a, b) => (a.order || 0) - (b.order || 0)).map((question) => safeQuestion(question, includeCorrect)),
   }
+}
+
+/** Quiz details a student may see before or outside an attempt: no question text at all. */
+function quizSummaryForStudent(quiz) {
+  const { questions, selection, ...item } = safeQuiz(quiz)
+  return item
+}
+
+/** The questions of one attempt, in the order the student sees them. */
+function attemptQuestions(quiz, attempt) {
+  const set = attempt.questionSet || []
+  if (!set.length) return [...quiz.questions].sort((a, b) => (a.order || 0) - (b.order || 0))
+  const byId = new Map(quiz.questions.map((question) => [String(question._id), question]))
+  return set.map((entry) => byId.get(String(entry.question))).filter(Boolean)
+}
+
+function optionOrderOf(attempt, questionId) {
+  const entry = (attempt.questionSet || []).find((item) => String(item.question) === String(questionId))
+  return entry?.optionOrder?.length ? entry.optionOrder : null
+}
+
+/** The attempt's questions as the student sees them: shuffled options are shown shuffled. */
+function attemptQuestionsForStudent(quiz, attempt) {
+  return attemptQuestions(quiz, attempt).map((question, index) => {
+    const { correctAnswer, correctOption, ...item } = safeQuestion(question)
+    const order = optionOrderOf(attempt, question._id)
+    if (order) item.options = order.map((original) => question.options[original])
+    item.order = index
+    return item
+  })
+}
+
+function quizForAttempt(quiz, attempt) {
+  const item = quizSummaryForStudent(quiz)
+  item.questions = attemptQuestionsForStudent(quiz, attempt)
+  item.totalMarks = attempt.maxScore
+  item.questionCount = item.questions.length
+  return item
+}
+
+/** An attempt for its student: chosen options are given as the position the student saw. */
+function studentAttempt(quiz, attempt) {
+  const result = safeAttempt(attempt, { withAnswers: true })
+  result.answers = result.answers.map((answer) => {
+    const order = optionOrderOf(attempt, answer.questionId)
+    if (order && Number.isInteger(answer.selectedOption)) return { ...answer, selectedOption: order.indexOf(answer.selectedOption) }
+    return answer
+  })
+  const maxWarnings = quiz.maxWarnings ?? 2
+  result.lockdown = { enabled: quiz.lockdown !== false, maxWarnings, strikes: attempt.strikes || 0, warningsLeft: Math.max(0, maxWarnings - (attempt.strikes || 0)) }
+  result.navigation = { allowBack: Boolean(quiz.allowBack), position: attempt.position || 0 }
+  return result
 }
 
 function safeAttempt(attempt, { withAnswers = false } = {}) {
@@ -95,6 +178,7 @@ function safeAttempt(attempt, { withAnswers = false } = {}) {
     maxScore: value.maxScore,
     gradedAt: value.gradedAt || null,
     pendingManualGrading: false,
+    autoSubmitReason: value.autoSubmitReason || (value.status === 'auto_submitted' || value.status === 'expired' ? 'time' : null),
   }
   if (withAnswers) result.answers = (value.answers || []).map((answer) => ({ questionId: String(answer.question), selectedOption: answer.selectedOption, textAnswer: answer.textAnswer || '', marksAwarded: answer.marksAwarded, feedback: answer.feedback || '' }))
   return result
@@ -112,6 +196,32 @@ async function requireAssignedClass(user, classId) {
   if (!record) fail(400, 'Choose an active assigned class')
 }
 
+const typeLabels = { multiple_choice: 'multiple choice', true_false: 'true / false', short_answer: 'short answer' }
+
+function parseSelection(value) {
+  const input = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const enabled = Boolean(input.enabled)
+  const counts = {}
+  const marks = {}
+  for (const type of questionTypes) {
+    const count = Number(input.counts?.[type] ?? 0)
+    if (!Number.isInteger(count) || count < 0 || count > maxQuestions) fail(400, `Questions per student for ${typeLabels[type]} must be a whole number`)
+    counts[type] = count
+    const mark = Number(input.marks?.[type] ?? 1)
+    if (!Number.isFinite(mark) || mark < 0.5 || mark > 1000) fail(400, `Marks for each ${typeLabels[type]} question must be between 0.5 and 1,000`)
+    marks[type] = mark
+  }
+  if (enabled && !questionTypes.some((type) => counts[type] > 0)) fail(400, 'Give each student at least one question')
+  return { enabled, counts, marks }
+}
+
+function sameSelection(next, current) {
+  const enabled = Boolean(current?.enabled)
+  if (Boolean(next.enabled) !== enabled) return false
+  if (!enabled) return true
+  return questionTypes.every((type) => next.counts[type] === Number(current.counts?.[type] || 0) && next.marks[type] === Number(current.marks?.[type] || 1))
+}
+
 function parseQuizInput(body, current = null) {
   const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
   const result = {}
@@ -127,8 +237,25 @@ function parseQuizInput(body, current = null) {
   if ('status' in input) result.status = input.status
   else if ('isPublished' in input) result.status = input.isPublished ? 'published' : 'draft'
   if ('questions' in input) {
-    if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > 100) fail(400, 'A quiz needs between 1 and 100 questions')
+    if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > maxQuestions) fail(400, `A quiz needs between 1 and ${maxQuestions.toLocaleString('en')} questions`)
     result.questions = input.questions.map(asQuestion)
+  }
+  if ('selection' in input) result.selection = parseSelection(input.selection)
+  if ('lockdown' in input) result.lockdown = Boolean(input.lockdown)
+  if ('waitForTeacher' in input) result.waitForTeacher = Boolean(input.waitForTeacher)
+  if ('instantReview' in input) result.instantReview = Boolean(input.instantReview)
+  if ('allowBack' in input) result.allowBack = Boolean(input.allowBack)
+  if ('maxWarnings' in input) {
+    result.maxWarnings = Number(input.maxWarnings)
+    if (!Number.isInteger(result.maxWarnings) || result.maxWarnings < 0 || result.maxWarnings > 5) fail(400, 'Warnings before automatic submission must be between 0 and 5')
+  }
+  const questions = result.questions ?? current?.questions ?? []
+  const selection = result.selection ?? (current?.selection?.enabled ? current.selection : null)
+  if (selection?.enabled && ('selection' in result || 'questions' in result)) {
+    for (const type of questionTypes) {
+      const available = questions.filter((question) => (question.questionType || 'multiple_choice') === type).length
+      if (selection.counts[type] > available) fail(400, `Each student can get at most ${available} ${typeLabels[type]} question${available === 1 ? '' : 's'}: that is how many are in the bank`)
+    }
   }
   if (result.title !== undefined && (!result.title || result.title.length > 160)) fail(400, 'Title is required and must be 160 characters or less')
   if (result.durationMinutes !== undefined && (!Number.isInteger(result.durationMinutes) || result.durationMinutes < 1 || result.durationMinutes > 600)) fail(400, 'Quiz duration must be between 1 and 600 minutes')
@@ -176,6 +303,7 @@ export async function updateTeacherQuiz(req, res) {
   if ('class' in input) await requireAssignedClass(req.user, input.class)
   const hasAttempts = await QuizAttempt.exists({ quiz: quiz._id })
   if (hasAttempts && 'questions' in input) fail(409, 'Questions are locked after a student starts this quiz')
+  if (hasAttempts && 'selection' in input && !sameSelection(input.selection, quiz.selection)) fail(409, 'Questions per student and marks are locked after a student starts this quiz')
   if (hasAttempts && 'class' in input && String(input.class) !== String(quiz.class)) fail(409, 'A quiz class cannot change after students start attempts')
   for (const [key, value] of Object.entries(input)) quiz.set(key, value)
   await quiz.save()
@@ -215,9 +343,10 @@ export async function postQuizToClasses(req, res) {
     classIds: req.body?.classIds,
     authorize: (classId) => requireAssignedClass(req.user, classId),
     build: () => {
-      const { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, questions } = quiz.toObject()
+      const { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, questions, selection, lockdown, maxWarnings, waitForTeacher, instantReview, allowBack } = quiz.toObject()
       const status = quizStatusOf(quiz)
-      return { fields: { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, status, showResults: quiz.showResults, questions: questions.map(({ _id, ...question }) => question), createdBy: req.user._id } }
+      // Each copy gets its own seed (set on create), so its students draw independently.
+      return { fields: { title, description, instructions, durationMinutes, availableFrom, dueDate, attemptLimit, status, showResults: quiz.showResults, questions: questions.map(({ _id, ...question }) => question), selection, lockdown, maxWarnings, waitForTeacher, instantReview, allowBack, openedAt: null, createdBy: req.user._id } }
     },
     announce: async (copy) => { if (copy.status === 'published') await announceQuiz(copy) },
   })
@@ -244,6 +373,23 @@ export async function updateTeacherQuizStatus(req, res) {
   return res.json({ success: true, copiesUpdated, quiz: safeQuiz(quiz) })
 }
 
+/** Teacher opens a waiting quiz so students can start it, or stops new starts again. */
+export async function updateTeacherQuizOpen(req, res) {
+  const quiz = await ownedQuiz(req.user._id, req.params.id)
+  if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
+  if (typeof req.body?.open !== 'boolean') fail(400, 'Choose whether the quiz is open')
+  if (req.body.open && quizStatusOf(quiz) !== 'published') fail(409, 'Publish the quiz before opening it')
+  const wasOpen = isQuizOpen(quiz)
+  quiz.waitForTeacher = true
+  quiz.openedAt = req.body.open ? (quiz.openedAt || new Date()) : null
+  await quiz.save()
+  if (!wasOpen && req.body.open) {
+    await notifyClassStudents(quiz.class, { type: 'new_quiz', title: 'Quiz is open now', message: `${quiz.title} is open. You can start it now.`, senderId: req.user._id, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-opened:${quiz._id}:${quiz.openedAt.getTime()}`)
+  }
+  await quiz.populate('class', 'name classCode')
+  return res.json({ success: true, quiz: safeQuiz(quiz, { includeCorrect: true }) })
+}
+
 export async function updateQuizResults(req, res) {
   const quiz = await ownedQuiz(req.user._id, req.params.id)
   if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
@@ -259,33 +405,60 @@ export async function updateQuizResults(req, res) {
 }
 
 function pendingManualAnswers(quiz, attempt) {
-  return quiz.questions.some((question) => {
+  return attemptQuestions(quiz, attempt).some((question) => {
     if (question.questionType !== 'short_answer') return false
     const answer = attempt.answers.find((item) => String(item.question) === String(question._id))
     return Boolean(answer?.textAnswer?.trim()) && answer.marksAwarded === null
   })
 }
 
+const isFinished = (attempt) => ['submitted', 'auto_submitted', 'graded', 'expired'].includes(attempt.status)
+/** Correct answers are shown to the student: released by the teacher, or right after finishing. */
+// Submitted by the system because the student left the quiz screen: the questions stay closed to them.
+const closedForLeaving = (attempt) => attempt.autoSubmitReason === 'leaves'
+const answersReleased = (quiz, attempt) => !closedForLeaving(attempt) && (Boolean(quiz.showResults) || (Boolean(quiz.instantReview) && isFinished(attempt)))
+
 function scoreAvailableToStudent(quiz, attempt) {
-  const hasManualQuestions = quiz.questions.some((question) => question.questionType === 'short_answer')
+  // With instant review the score shows at once; written answers still waiting are marked pending.
+  if (quiz.instantReview && isFinished(attempt) && !closedForLeaving(attempt)) return true
+  // Submitted for leaving the quiz screen: the marks wait until the teacher releases results.
+  if (closedForLeaving(attempt) && !quiz.showResults) return false
+  const hasManualQuestions = attemptQuestions(quiz, attempt).some((question) => question.questionType === 'short_answer')
   return hasManualQuestions
     ? attempt.status === 'graded'
     : ['submitted', 'auto_submitted', 'graded'].includes(attempt.status)
 }
 
+const leaveReasons = ['tab_hidden', 'window_blur', 'fullscreen_exit', 'exit_button', 'page_leave']
+const isActive = (attempt) => attempt.status === 'in_progress' || attempt.status === 'in-progress'
+
 export async function listTeacherQuizAttempts(req, res) {
   const quiz = await ownedQuiz(req.user._id, req.params.id)
   if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
   const attempts = await QuizAttempt.find({ quiz: quiz._id }).populate('student', 'fullName email studentId profileImage').sort({ startedAt: -1 }).exec()
-  return res.json({ success: true, quiz: safeQuiz(quiz, { includeCorrect: true }), attempts: attempts.map((attempt) => ({ ...safeAttempt(attempt, { withAnswers: true }), student: attempt.student, pendingManualGrading: pendingManualAnswers(quiz, attempt) })) })
+  return res.json({ success: true, quiz: safeQuiz(quiz, { includeCorrect: true }), attempts: attempts.map((attempt) => ({
+    ...safeAttempt(attempt, { withAnswers: true }),
+    student: attempt.student,
+    pendingManualGrading: pendingManualAnswers(quiz, attempt),
+    questionIds: attemptQuestions(quiz, attempt).map((question) => String(question._id)),
+    leaves: (attempt.leaves || []).map(({ reason, at }) => ({ reason, at })),
+    strikes: attempt.strikes || 0,
+    remainingMs: attempt.remainingMs ?? null,
+    reopens: (attempt.reopens || []).map(({ mode, at, previousScore, previousStatus }) => ({ mode, at, previousScore, previousStatus })),
+  })) })
 }
 
-async function finalizeAttempt(quiz, attempt, automatic = false) {
-  if (attempt.status !== 'in_progress' && attempt.status !== 'in-progress') return attempt
+/**
+ * Marks and closes an attempt. reason: null for the student's own submit, 'time' when the
+ * timer ran out, 'leaves' when the student left the locked quiz screen too many times.
+ */
+async function finalizeAttempt(quiz, attempt, reason = null) {
+  if (!isActive(attempt)) return attempt
+  const automatic = Boolean(reason)
   const now = new Date()
   const answersByQuestion = new Map(attempt.answers.map((answer) => [String(answer.question), answer]))
   let score = 0
-  for (const question of quiz.questions) {
+  for (const question of attemptQuestions(quiz, attempt)) {
     let answer = answersByQuestion.get(String(question._id))
     if (!answer) {
       answer = { question: question._id, textAnswer: '', marksAwarded: 0 }
@@ -305,13 +478,20 @@ async function finalizeAttempt(quiz, attempt, automatic = false) {
   if (!automatic && !pendingManualAnswers(quiz, attempt)) {
     gradedAt = now
   }
+  const leftEarly = reason === 'leaves'
   const finalized = await QuizAttempt.findOneAndUpdate(
     { _id: attempt._id, status: { $in: ['in_progress', 'in-progress'] } },
-    { $set: { answers: attempt.answers, score, submittedAt: automatic ? attempt.endsAt : now, status: gradedAt ? 'graded' : status, gradedAt }, $unset: { activeKey: 1 } },
+    { $set: {
+      answers: attempt.answers, score, status: gradedAt ? 'graded' : status, gradedAt,
+      submittedAt: reason === 'time' ? attempt.endsAt : now,
+      autoSubmitReason: reason,
+      remainingMs: leftEarly ? Math.max(0, attempt.endsAt.getTime() - now.getTime()) : null,
+    }, $unset: { activeKey: 1 } },
     { new: true, runValidators: true },
   )
   if (finalized) {
     if (pendingManualAnswers(quiz, finalized)) await createNotification({ recipientId: quiz.createdBy, type: 'quiz_completed', title: 'Quiz responses need grading', message: 'A student submitted written answers for a quiz.', relatedEntityType: 'quiz', relatedEntityId: quiz._id, dedupeKey: `quiz-manual-grading:${finalized._id}` })
+    if (leftEarly) await createNotification({ recipientId: quiz.createdBy, type: 'quiz_completed', title: 'Quiz submitted automatically', message: `A student left the quiz screen of ${quiz.title} too many times, so their attempt was submitted. You can reopen it from the attempts list.`, relatedEntityType: 'quiz', relatedEntityId: quiz._id, dedupeKey: `quiz-left:${finalized._id}:${now.getTime()}` })
     return finalized
   }
   const current = await QuizAttempt.findById(attempt._id).exec()
@@ -320,7 +500,7 @@ async function finalizeAttempt(quiz, attempt, automatic = false) {
 
 async function expireIfNeeded(quiz, attempt) {
   const now = new Date()
-  if ((attempt.status === 'in_progress' || attempt.status === 'in-progress') && attempt.endsAt <= now) return finalizeAttempt(quiz, attempt, true)
+  if (isActive(attempt) && attempt.endsAt <= now) return finalizeAttempt(quiz, attempt, 'time')
   return attempt
 }
 
@@ -345,9 +525,8 @@ export async function listStudentQuizzesV2(req, res) {
       return item
     })
     const latest = history[0] || null
-    const item = safeQuiz(quiz)
-    if (!quiz.showResults) item.questions = item.questions.map(({ correctAnswer, correctOption, ...question }) => question)
-    return { ...item, questions: item.questions.map(({ id, ...question }) => ({ ...question, id })), attempt: latest, attempts: history, resultsReleased: Boolean(quiz.showResults) }
+    // No question text here: in bank mode each student only ever sees their own questions.
+    return { ...quizSummaryForStudent(quiz), attempt: latest, attempts: history, resultsReleased: Boolean(quiz.showResults) }
   }) })
 }
 
@@ -359,16 +538,37 @@ async function studentQuiz(req, quizId) {
   return quiz ? Quiz.hydrate(quiz) : null
 }
 
-function quizForStudent(quiz) {
-  const item = safeQuiz(quiz)
-  item.questions = item.questions.map(({ correctAnswer, correctOption, ...question }) => question)
-  return item
-}
-
 export async function getStudentQuiz(req, res) {
   const quiz = await studentQuiz(req, req.params.id)
   if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
-  return res.json({ success: true, quiz: quizForStudent(quiz), resultsReleased: Boolean(quiz.showResults) })
+  return res.json({ success: true, quiz: quizSummaryForStudent(quiz), resultsReleased: Boolean(quiz.showResults) })
+}
+
+/**
+ * Draws a question set for one student. Takes a new student number from the quiz counter and,
+ * when another attempt already has exactly the same questions and the bank allows a different
+ * set, tries the next numbers.
+ */
+async function drawQuestionSet(quiz, options = {}) {
+  const totalBank = quiz.questions.length
+  const perStudent = Object.values(countsFor(quiz)).reduce((sum, count) => sum + count, 0)
+  const seed = quiz.selectionSeed || String(quiz._id)
+  let best = null
+  for (let tries = 0; tries < 5; tries += 1) {
+    const slot = await nextSelectionSlot(quiz._id)
+    const allocation = allocateQuestions(quiz, slot, { ...options, seed })
+    const key = setKey(allocation.map(({ question }) => question._id))
+    best = { allocation, key }
+    // When every student gets the whole bank, all sets are the same by design.
+    if (perStudent >= totalBank || !(await QuizAttempt.exists({ quiz: quiz._id, setKey: key }))) break
+  }
+  const questionSet = toQuestionSet(best.allocation)
+  const maxScore = best.allocation.reduce((sum, { question }) => sum + Number(question.points), 0)
+  return { questionSet, setKey: best.key, maxScore, questionIds: best.allocation.map(({ question }) => question._id) }
+}
+
+function attemptPayload(quiz, attempt, serverNow = new Date()) {
+  return { success: true, attempt: studentAttempt(quiz, attempt), quiz: quizForAttempt(quiz, attempt), serverNow }
 }
 
 export async function startStudentQuiz(req, res) {
@@ -378,25 +578,30 @@ export async function startStudentQuiz(req, res) {
   let previous = await QuizAttempt.find({ quiz: quiz._id, student: req.user._id }).sort({ startedAt: -1 }).exec()
   for (const item of previous) await expireIfNeeded(quiz, item)
   previous = await QuizAttempt.find({ quiz: quiz._id, student: req.user._id }).sort({ startedAt: -1 }).exec()
-  const active = previous.find((item) => ['in_progress', 'in-progress'].includes(item.status) && item.endsAt > now)
-  if (active) {
-    return res.json({ success: true, attempt: safeAttempt(active, { withAnswers: true }), quiz: quizForStudent(quiz), serverNow: now })
-  }
+  const active = previous.find((item) => isActive(item) && item.endsAt > now)
+  if (active) return res.json(attemptPayload(quiz, active, now))
   if (quiz.status !== 'published' && quiz.isPublished !== true) fail(403, 'This quiz is closed to new attempts')
   const start = quiz.availableFrom || quiz.createdAt
   if (start && now < start) fail(403, 'This quiz is not available yet')
   if (quiz.dueDate && now >= quiz.dueDate) fail(403, 'The quiz availability window has ended')
+  if (!isQuizOpen(quiz)) fail(403, 'Your teacher has not opened this quiz yet. It will open here when they do.')
   const attemptLimit = quiz.attemptLimit || 1
-  if (previous.some((item) => ['submitted', 'auto_submitted', 'graded', 'expired'].includes(item.status)) && previous.filter((item) => ['submitted', 'auto_submitted', 'graded', 'expired'].includes(item.status)).length >= attemptLimit) fail(409, 'You have used all available attempts')
+  const finished = previous.filter((item) => ['submitted', 'auto_submitted', 'graded', 'expired'].includes(item.status))
+  if (finished.length >= attemptLimit) fail(409, 'You have used all available attempts')
   const expiresAt = new Date(Math.min(now.getTime() + quiz.durationMinutes * 60_000, quiz.dueDate ? quiz.dueDate.getTime() : Infinity))
-  const maxScore = quiz.questions.reduce((sum, question) => sum + Number(question.points), 0)
+  // A retake prefers questions this student has not had yet.
+  const seen = new Set(previous.flatMap((item) => item.seenQuestions || []).map(String))
+  const draw = await drawQuestionSet(quiz, { exclude: seen })
   try {
-    const attempt = await QuizAttempt.create({ quiz: quiz._id, student: req.user._id, startedAt: now, endsAt: expiresAt, maxScore, status: 'in_progress', activeKey: `${quiz._id}:${req.user._id}` })
-    return res.status(201).json({ success: true, attempt: safeAttempt(attempt, { withAnswers: true }), quiz: quizForStudent(quiz), serverNow: now })
+    const attempt = await QuizAttempt.create({
+      quiz: quiz._id, student: req.user._id, startedAt: now, endsAt: expiresAt, maxScore: draw.maxScore, status: 'in_progress', activeKey: `${quiz._id}:${req.user._id}`,
+      questionSet: draw.questionSet, setKey: draw.setKey, seenQuestions: draw.questionIds,
+    })
+    return res.status(201).json(attemptPayload(quiz, attempt, now))
   } catch (error) {
     if (error.code === 11000) {
       const activeAttempt = await QuizAttempt.findOne({ quiz: quiz._id, student: req.user._id, status: 'in_progress' }).exec()
-      if (activeAttempt) return res.json({ success: true, attempt: safeAttempt(activeAttempt, { withAnswers: true }), quiz: quizForStudent(quiz), serverNow: new Date() })
+      if (activeAttempt) return res.json(attemptPayload(quiz, activeAttempt))
     }
     throw error
   }
@@ -408,7 +613,7 @@ export async function getStudentQuizAttempt(req, res) {
   let attempt = await QuizAttempt.findOne({ quiz: quiz._id, student: req.user._id, status: { $in: ['in_progress', 'in-progress'] } }).sort({ startedAt: -1 }).exec()
   if (!attempt) return res.status(404).json({ success: false, message: 'There is no active attempt for this quiz' })
   attempt = await expireIfNeeded(quiz, attempt)
-  return res.json({ success: true, quiz: quizForStudent(quiz), attempt: safeAttempt(attempt, { withAnswers: true }), serverNow: new Date() })
+  return res.json(attemptPayload(quiz, attempt))
 }
 
 async function ownAttempt(studentId, attemptId) {
@@ -425,31 +630,40 @@ export async function saveStudentQuizAnswers(req, res) {
   const currentAttempt = await expireIfNeeded(quiz, attempt)
   if (currentAttempt.status !== 'in_progress') return res.status(409).json({ success: false, message: 'This quiz attempt is no longer accepting answers', attempt: safeAttempt(currentAttempt, { withAnswers: true }) })
   if (!Array.isArray(req.body?.answers)) fail(400, 'Answers must be provided as a list')
-  const questionMap = new Map(quiz.questions.map((question) => [String(question._id), question]))
+  const ordered = attemptQuestions(quiz, currentAttempt)
+  const questionMap = new Map(ordered.map((question) => [String(question._id), question]))
+  const indexOf = new Map(ordered.map((question, index) => [String(question._id), index]))
+  // Without going back, questions before the furthest one reached are closed: their answers stay as saved.
+  const forwardOnly = !quiz.allowBack
+  const position = forwardOnly ? (currentAttempt.position || 0) : 0
+  const requested = Number.isInteger(req.body.position) ? Math.min(Math.max(req.body.position, 0), ordered.length - 1) : position
   const incoming = new Map()
   for (const value of req.body.answers) {
     const id = String(value.questionId || value.question || '')
     const question = questionMap.get(id)
     if (!question || incoming.has(id)) fail(400, 'Answer list contains an unknown or duplicate question')
+    if (forwardOnly && indexOf.get(id) < position) { incoming.set(id, null); continue }
     const answer = { question: question._id }
     if (question.questionType === 'short_answer') {
       answer.textAnswer = String(value.textAnswer || '').slice(0, 10000)
       if ('selectedOption' in value) fail(400, 'Short answer questions require a text response')
     } else {
-      const selectedOption = Number(value.selectedOption)
-      if (!Number.isInteger(selectedOption) || selectedOption < 0 || selectedOption >= question.options.length) fail(400, 'Choose one of the listed answer options')
-      answer.selectedOption = selectedOption
+      const shown = Number(value.selectedOption)
+      if (!Number.isInteger(shown) || shown < 0 || shown >= question.options.length) fail(400, 'Choose one of the listed answer options')
+      // The student picked a position in their (possibly shuffled) list: store the original option.
+      const order = optionOrderOf(currentAttempt, question._id)
+      answer.selectedOption = order ? order[shown] : shown
       answer.textAnswer = ''
     }
     answer.marksAwarded = null
     incoming.set(id, answer)
   }
   const saved = new Map(currentAttempt.answers.map((answer) => [String(answer.question), answer.toObject()]))
-  for (const [id, value] of incoming) saved.set(id, value)
+  for (const [id, value] of incoming) if (value) saved.set(id, value)
   const serverNow = new Date()
   const updated = await QuizAttempt.findOneAndUpdate(
     { _id: currentAttempt._id, status: { $in: ['in_progress', 'in-progress'] }, endsAt: { $gt: serverNow } },
-    { $set: { answers: [...saved.values()] } },
+    { $set: { answers: [...saved.values()] }, $max: { position: requested } },
     { new: true, runValidators: true },
   )
   if (!updated) {
@@ -457,7 +671,34 @@ export async function saveStudentQuizAnswers(req, res) {
     if (fresh?.status === 'in_progress' && fresh.endsAt <= serverNow) await expireIfNeeded(quiz, fresh)
     return res.status(409).json({ success: false, message: 'This quiz attempt is no longer accepting answers', attempt: fresh ? safeAttempt(fresh) : undefined })
   }
-  return res.json({ success: true, attempt: safeAttempt(updated, { withAnswers: true }), serverNow })
+  return res.json({ success: true, attempt: studentAttempt(quiz, updated), serverNow })
+}
+
+/** The student left the locked quiz screen. After the allowed warnings, the attempt is submitted. */
+export async function recordStudentQuizLeave(req, res) {
+  let { attempt, quiz } = await ownAttempt(req.user._id, req.params.attemptId)
+  attempt = await expireIfNeeded(quiz, attempt)
+  if (!isActive(attempt)) return res.status(409).json({ success: false, message: 'This attempt has already been submitted', submitted: true, attempt: safeAttempt(attempt) })
+  const reason = String(req.body?.reason || '')
+  if (!leaveReasons.includes(reason)) fail(400, 'Unknown reason for leaving the quiz')
+  if (quiz.lockdown === false) return res.json({ success: true, counted: false, attempt: studentAttempt(quiz, attempt) })
+  const now = new Date()
+  // One departure often fires several browser events (blur, hidden tab, fullscreen exit): count it once.
+  const counted = await QuizAttempt.findOneAndUpdate(
+    { _id: attempt._id, status: { $in: ['in_progress', 'in-progress'] }, $or: [{ lastLeaveAt: null }, { lastLeaveAt: { $lte: new Date(now.getTime() - 3000) } }] },
+    { $push: { leaves: { reason, at: now } }, $inc: { strikes: 1 }, $set: { lastLeaveAt: now } },
+    { new: true },
+  )
+  if (!counted) {
+    const fresh = await QuizAttempt.findById(attempt._id).exec()
+    return res.json({ success: true, counted: false, submitted: !isActive(fresh), attempt: studentAttempt(quiz, fresh) })
+  }
+  const maxWarnings = quiz.maxWarnings ?? 2
+  if (counted.strikes > maxWarnings) {
+    const finalized = await finalizeAttempt(quiz, counted, 'leaves')
+    return res.json({ success: true, counted: true, submitted: true, attempt: safeAttempt(finalized) })
+  }
+  return res.json({ success: true, counted: true, submitted: false, attempt: studentAttempt(quiz, counted) })
 }
 
 export async function submitStudentQuizAttempt(req, res) {
@@ -468,22 +709,23 @@ export async function submitStudentQuizAttempt(req, res) {
   const output = safeAttempt(attempt)
   const resultsReleased = scoreAvailableToStudent(quiz, attempt)
   if (!resultsReleased) { output.score = null; output.maxScore = null }
-  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: Boolean(quiz.showResults) })
+  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: answersReleased(quiz, attempt) })
 }
 
 export async function getStudentQuizResult(req, res) {
   let { attempt, quiz } = await ownAttempt(req.user._id, req.params.attemptId)
-  if (attempt.status === 'in_progress' || attempt.status === 'in-progress') attempt = await expireIfNeeded(quiz, attempt)
+  if (isActive(attempt)) attempt = await expireIfNeeded(quiz, attempt)
   if (!scoreAvailableToStudent(quiz, attempt)) return res.json({ success: true, released: false, status: safeAttempt(attempt).status })
-  const detailsReleased = Boolean(quiz.showResults)
+  const detailsReleased = answersReleased(quiz, attempt)
   const result = safeAttempt(attempt, { withAnswers: detailsReleased })
+  const questions = attemptQuestions(quiz, attempt)
   if (detailsReleased) {
-    result.questions = quiz.questions.map((question) => {
+    result.questions = questions.map((question) => {
       const answer = attempt.answers.find((item) => String(item.question) === String(question._id))
       return { ...safeQuestion(question, true), selectedOption: answer?.selectedOption, textAnswer: answer?.textAnswer || '', marksAwarded: answer?.marksAwarded ?? null, feedback: answer?.feedback || '' }
     })
   } else {
-    result.questions = quiz.questions.map((question) => {
+    result.questions = questions.map((question) => {
       const answer = attempt.answers.find((item) => String(item.question) === String(question._id))
       return { id: String(question._id), questionText: question.prompt, questionType: question.questionType, marks: question.points, marksAwarded: answer?.marksAwarded ?? null }
     })
@@ -493,19 +735,28 @@ export async function getStudentQuizResult(req, res) {
 
 export async function getStudentQuizReview(req, res) {
   let { attempt, quiz } = await ownAttempt(req.user._id, req.params.attemptId)
-  if (attempt.status === 'in_progress' || attempt.status === 'in-progress') attempt = await expireIfNeeded(quiz, attempt)
-  if (attempt.status === 'in_progress' || attempt.status === 'in-progress') fail(409, 'Submit this quiz before reviewing it')
-  const detailsReleased = Boolean(quiz.showResults)
+  if (isActive(attempt)) attempt = await expireIfNeeded(quiz, attempt)
+  if (isActive(attempt)) fail(409, 'Submit this quiz before reviewing it')
+  if (closedForLeaving(attempt)) fail(403, 'This quiz was submitted by the system because you left the quiz screen, so its questions cannot be reviewed. Ask your teacher if it should be reopened.')
+  const detailsReleased = answersReleased(quiz, attempt)
   const scoreReleased = scoreAvailableToStudent(quiz, attempt)
-  const questions = [...quiz.questions].sort((a, b) => (a.order || 0) - (b.order || 0)).map((question) => {
+  // Options are shown in their original order here, with the original option the student chose.
+  const questions = attemptQuestions(quiz, attempt).map((question) => {
     const answer = attempt.answers.find((item) => String(item.question) === String(question._id))
-    const item = { ...safeQuestion(question, detailsReleased), selectedOption: answer?.selectedOption ?? null, textAnswer: answer?.textAnswer || '' }
+    const selectedOption = Number.isInteger(answer?.selectedOption) ? answer.selectedOption : null
+    const textAnswer = answer?.textAnswer || ''
+    const item = { ...safeQuestion(question, detailsReleased), selectedOption, textAnswer }
     if (scoreReleased) { item.marksAwarded = answer?.marksAwarded ?? null; item.feedback = answer?.feedback || '' }
+    const answered = question.questionType === 'short_answer' ? Boolean(textAnswer.trim()) : selectedOption !== null
+    // correct | wrong | unanswered | pending (written answer not graded yet) | answered (not released)
+    if (!answered) item.result = 'unanswered'
+    else if (question.questionType === 'short_answer') item.result = !scoreReleased || answer.marksAwarded === null ? 'pending' : answer.marksAwarded >= question.points ? 'correct' : answer.marksAwarded > 0 ? 'partial' : 'wrong'
+    else item.result = detailsReleased ? (selectedOption === question.correctOption ? 'correct' : 'wrong') : 'answered'
     return item
   })
   const output = safeAttempt(attempt)
   if (!scoreReleased) { output.score = null; output.maxScore = null }
-  return res.json({ success: true, readOnly: true, detailsReleased, scoreReleased, quiz: { _id: quiz._id, title: quiz.title }, attempt: output, questions })
+  return res.json({ success: true, readOnly: true, detailsReleased, scoreReleased, pendingGrading: questions.filter((item) => item.result === 'pending').length, quiz: { _id: quiz._id, title: quiz.title }, attempt: output, questions })
 }
 
 export async function gradeTeacherQuizAnswer(req, res) {
@@ -516,9 +767,9 @@ export async function gradeTeacherQuizAnswer(req, res) {
   const quiz = await Quiz.findOne({ _id: attempt.quiz, createdBy: req.user._id }).exec()
   if (!quiz) return res.status(404).json({ success: false, message: 'Quiz attempt not found' })
   attempt = await expireIfNeeded(quiz, attempt)
-  if (attempt.status === 'in_progress' || attempt.status === 'in-progress') fail(409, 'Wait until the student submits before grading')
+  if (isActive(attempt)) fail(409, 'Wait until the student submits before grading')
   const questionId = String(req.body?.questionId || '')
-  const question = quiz.questions.find((item) => String(item._id) === questionId)
+  const question = attemptQuestions(quiz, attempt).find((item) => String(item._id) === questionId)
   if (!question) fail(404, 'Quiz question not found')
   const answer = attempt.answers.find((item) => String(item.question) === questionId)
   if (!answer) fail(409, 'The student has no answer record for this question')
@@ -533,4 +784,105 @@ export async function gradeTeacherQuizAnswer(req, res) {
     await createNotification({ recipientId: attempt.student, type: 'quiz_results_released', title: 'Quiz marks are ready', message: `Your marks for ${quiz.title} are ready to view.`, senderId: quiz.createdBy, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-marks-ready:${attempt._id}`)
   }
   return res.json({ success: true, attempt: safeAttempt(attempt, { withAnswers: true }), pendingManualGrading: pendingManualAnswers(quiz, attempt) })
+}
+
+const reopenModes = ['continue', 'restart_new', 'restart_mix']
+
+/**
+ * Teacher reopens a finished attempt for its student.
+ * continue: the same questions, saved answers and the time that was left.
+ * restart_new: a fresh attempt with questions this student has not had.
+ * restart_mix: a fresh attempt with about half of the previous questions and the rest new.
+ */
+export async function reopenTeacherQuizAttempt(req, res) {
+  const { attemptId } = req.params
+  if (!mongoose.isValidObjectId(attemptId)) fail(400, 'A valid attempt ID is required')
+  const mode = String(req.body?.mode || '')
+  if (!reopenModes.includes(mode)) fail(400, 'Choose continue, restart with new questions, or restart with old and new questions')
+  let attempt = await QuizAttempt.findById(attemptId).exec()
+  if (!attempt) return res.status(404).json({ success: false, message: 'Quiz attempt not found' })
+  const quiz = await Quiz.findOne({ _id: attempt.quiz, createdBy: req.user._id }).exec()
+  if (!quiz) return res.status(404).json({ success: false, message: 'Quiz attempt not found' })
+  attempt = await expireIfNeeded(quiz, attempt)
+  if (isActive(attempt)) fail(409, 'This attempt is still in progress')
+  const latest = await QuizAttempt.findOne({ quiz: quiz._id, student: attempt.student }).sort({ startedAt: -1 }).select('_id status').lean()
+  if (String(latest?._id) !== String(attempt._id)) fail(409, 'Only the student\'s latest attempt can be reopened')
+  const now = new Date()
+  const reopen = { mode, at: now, by: req.user._id, previousScore: attempt.score ?? null, previousStatus: attempt.status }
+  const common = { status: 'in_progress', submittedAt: null, gradedAt: null, score: null, autoSubmitReason: null, remainingMs: null, strikes: 0, position: 0, lastLeaveAt: null, activeKey: `${quiz._id}:${attempt.student}` }
+  let update
+  if (mode === 'continue') {
+    const remaining = attempt.remainingMs ?? Math.max(0, attempt.endsAt.getTime() - (attempt.submittedAt || attempt.endsAt).getTime())
+    if (remaining < 5000) fail(409, 'No time was left on this attempt. Restart it instead.')
+    // Drop the empty answers added at submission, and clear marks so they are worked out again.
+    const answers = attempt.answers
+      .filter((answer) => Number.isInteger(answer.selectedOption) || answer.textAnswer?.trim())
+      .map((answer) => ({ ...answer.toObject(), marksAwarded: null, feedback: '' }))
+    update = { ...common, answers, position: attempt.position || 0, endsAt: new Date(now.getTime() + remaining) }
+  } else {
+    const previousIds = attemptQuestions(quiz, attempt).map((question) => String(question._id))
+    const otherAttempts = await QuizAttempt.find({ quiz: quiz._id, student: attempt.student }).select('seenQuestions').lean()
+    const seen = new Set([...previousIds, ...(attempt.seenQuestions || []).map(String), ...otherAttempts.flatMap((item) => (item.seenQuestions || []).map(String))])
+    const counts = countsFor(quiz)
+    const bank = bankByType(quiz.questions)
+    let keep = []
+    if (mode === 'restart_mix') {
+      // About half of each type comes back from the previous attempt.
+      for (const type of questionTypes) {
+        const previousOfType = shuffle(bank[type].filter((question) => previousIds.includes(String(question._id))))
+        keep.push(...previousOfType.slice(0, Math.floor(counts[type] / 2)).map((question) => String(question._id)))
+      }
+    }
+    // Without a bank every student gets every question, so a restart simply deals them again.
+    if (!quiz.selection?.enabled) { keep = []; seen.clear() }
+    for (const type of quiz.selection?.enabled ? questionTypes : []) {
+      const unseen = bank[type].filter((question) => !seen.has(String(question._id))).length
+      const needed = counts[type] - keep.filter((id) => bank[type].some((question) => String(question._id) === id)).length
+      if (needed > unseen) fail(409, mode === 'restart_new'
+        ? `Only ${unseen} ${typeLabels[type]} question${unseen === 1 ? '' : 's'} this student has not had are left (${counts[type]} needed). Add questions to the bank or choose "old and new questions".`
+        : `Not enough new ${typeLabels[type]} questions for this student (${unseen} left, ${needed} needed). Add questions to the bank.`)
+    }
+    const draw = await drawQuestionSet(quiz, { exclude: seen, keep })
+    update = {
+      ...common, answers: [], startedAt: now, endsAt: new Date(now.getTime() + quiz.durationMinutes * 60_000),
+      questionSet: draw.questionSet, setKey: draw.setKey, maxScore: draw.maxScore,
+      seenQuestions: [...new Set([...seen, ...previousIds, ...draw.questionIds.map(String)])],
+    }
+  }
+  let reopened
+  try {
+    reopened = await QuizAttempt.findOneAndUpdate(
+      { _id: attempt._id, status: { $nin: ['in_progress', 'in-progress'] } },
+      { $set: update, $push: { reopens: reopen } },
+      { new: true, runValidators: true },
+    )
+  } catch (error) {
+    if (error.code === 11000) fail(409, 'This student already has an attempt in progress for this quiz')
+    throw error
+  }
+  if (!reopened) fail(409, 'This attempt changed while you were reopening it. Refresh and try again.')
+  await createNotification({ recipientId: attempt.student, type: 'new_quiz', title: 'Quiz reopened', message: mode === 'continue' ? `Your teacher reopened ${quiz.title}. Continue where you left off.` : `Your teacher restarted ${quiz.title} for you with ${mode === 'restart_new' ? 'new' : 'some new'} questions.`, senderId: req.user._id, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-reopened:${attempt._id}:${now.getTime()}`)
+  return res.json({ success: true, attempt: safeAttempt(reopened, { withAnswers: true }) })
+}
+
+export async function downloadQuizTemplate(req, res) {
+  const template = quizTemplate(req.params.type)
+  if (!template) return res.status(404).json({ success: false, message: 'Template not found' })
+  const file = await template.file
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  res.attachment(template.filename)
+  return res.send(file)
+}
+
+/** Reads a filled template and returns its questions for the quiz builder; nothing is saved yet. */
+export async function importQuizTemplate(req, res) {
+  if (!req.file) fail(400, 'Choose the filled Excel template to upload')
+  if (!/\.xlsx$/i.test(req.file.originalname || '')) fail(400, 'Upload the template as an Excel .xlsx file')
+  try {
+    const questions = await importQuizQuestions(req.params.type, req.file.buffer)
+    return res.json({ success: true, questions })
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message, errors: error.details?.errors || [] })
+    throw error
+  }
 }

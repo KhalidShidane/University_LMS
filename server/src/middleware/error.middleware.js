@@ -15,6 +15,7 @@ export function errorHandler(err, req, res, next) {
     const isAssignmentAttachment = req.originalUrl.includes('/assignments/') && req.originalUrl.includes('/attachments')
     const limit = isAssignmentAttachment ? process.env.ASSIGNMENT_ATTACHMENT_MAX_FILE_SIZE || String(15 * 1024 * 1024) : process.env.ASSIGNMENT_MAX_FILE_SIZE || String(10 * 1024 * 1024)
     const megabytes = Math.max(1, Math.floor(Number(limit) / 1024 / 1024))
+    if (req.originalUrl.includes('/quizzes/import/')) return res.status(413).json({ success: false, message: 'Excel files must be 5 MB or smaller' })
     return res.status(413).json({ success: false, message: isPhotoUpload ? 'Profile photos must be 5 MB or smaller' : isLessonUpload ? 'Lesson files must be 10 MB or smaller' : `Uploaded file must be ${megabytes} MB or smaller` })
   }
   if (typeof err?.code === 'string' && err.code.startsWith('LIMIT_')) {

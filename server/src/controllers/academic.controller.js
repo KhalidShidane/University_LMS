@@ -101,7 +101,7 @@ export async function getStudentOverview(req, res) {
       Class.findById(req.user.class).populate({ path: 'department', populate: { path: 'faculty' } }).lean(),
       Lesson.find({ class: req.user.class, isPublished: true }).sort({ order: 1, createdAt: -1 }).limit(5).lean(),
       Assignment.find({ class: req.user.class, isPublished: true }).sort({ dueDate: 1 }).limit(8).lean(),
-      Quiz.find({ class: req.user.class, isPublished: true }).select('-questions.correctOption -questions.correctAnswer').sort({ availableFrom: 1 }).limit(5).lean(),
+      Quiz.find({ class: req.user.class, isPublished: true }).select('-questions -selectionSeed').sort({ availableFrom: 1 }).limit(5).lean(),
     ])),
     Submission.find({ student: req.user._id }).select('assignment score marksAwarded feedback submittedAt').populate({ path: 'assignment', select: 'title totalMarks maxScore' }).lean(),
   ])

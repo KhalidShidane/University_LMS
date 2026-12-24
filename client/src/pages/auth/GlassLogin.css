@@ -57,7 +57,7 @@
 .glass-login-brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 .glass-login-brand img { width: 32px; height: 38px; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .3)); }
 .glass-login-brand span { display: grid; font-size: 17px; font-weight: 750; letter-spacing: -.3px; line-height: 1.15; }
-.glass-login-brand small { color: var(--glass-muted); font-size: 9px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
+.glass-login-brand small { color: var(--glass-muted); font-size: max(9px, var(--fs-floor, 0px)); font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
 .glass-login-tools { display: flex; align-items: center; gap: 14px; }
 .glass-segment { display: inline-flex; padding: 4px; gap: 2px; border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-fill); }
 .glass-segment button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--glass-muted); background: transparent; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
@@ -144,7 +144,7 @@
 /* ---------- Registration (same glass look, larger form) ---------- */
 .glass-register-stage { width: min(100% - 32px, 820px); padding: 26px 0 22px; }
 .glass-register .glass-login-crest { width: 52px; height: 60px; }
-.glass-kicker { margin-top: 10px; color: #86efac; font-size: 11px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.glass-kicker { margin-top: 10px; color: #86efac; font-size: max(11px, var(--fs-floor, 0px)); font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
 .glass-register-stage h1 { margin-top: 6px; }
 .glass-register-stage .glass-login-subtitle { margin-bottom: 20px; }
 .glass-panel {

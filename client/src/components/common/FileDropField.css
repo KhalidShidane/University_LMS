@@ -1,0 +1,15 @@
+/* Drop zone for choosing files (FileDropField). */
+.file-drop-field .add-materials-drop { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 26px 16px; border: 2px dashed var(--line-strong, #cbd5e1); border-radius: 12px; background: var(--surface-2); color: var(--ink-2); text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.file-drop-field .add-materials-drop:hover, .file-drop-field .add-materials-drop.is-dragging { border-color: var(--blue, #2563eb); background: var(--surface); }
+.file-drop-field .add-materials-drop svg { color: var(--blue, #2563eb); }
+.file-drop-field .add-materials-drop b { font-size: 13px; }
+.file-drop-field .add-materials-drop small { color: var(--muted); font-size: max(11px, var(--fs-floor, 0px)); }
+.file-drop-field .add-materials-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.file-drop-field .add-materials-list li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.file-drop-field .add-materials-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.file-drop-field .add-materials-list li small { color: var(--muted); white-space: nowrap; }
+.file-drop-field { display: grid; gap: 8px; min-width: 0; }
+.file-drop-label { color: var(--ink); font-size: 13px; font-weight: 600; }
+.file-drop-field .add-materials-drop { padding: 20px 16px; }
+.file-drop-field .add-materials-drop:disabled { cursor: not-allowed; opacity: .6; }
+.file-drop-field .add-materials-drop small { font-size: 12px; line-height: 1.45; }

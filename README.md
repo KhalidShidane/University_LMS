@@ -59,6 +59,8 @@ npm start
 
 - **Administration:** dashboard totals, academic structure, teacher and student accounts, role/status controls, teacher class assignment, analytics, and report exports.
 - **Teaching:** assigned classes and rosters, lessons and private materials, assignments and attachments, submissions and grading, quizzes, results release, and class analytics.
+- **Quiz question banks:** teachers download an Excel template per question type (multiple choice, true / false, short answer), fill it, and upload it. With a bank, each student gets their own random questions (a set number per type, equal marks for everyone); while the bank is large enough no two students share a question, and when it is not, questions are spread evenly and the shared ones are shown in a shuffled order.
+- **Locked quiz screen:** quizzes open full screen. Leaving (another tab or app, leaving full screen, closing the page, or Exit) gives a warning; after the teacher's limit (2 by default) the attempt is submitted automatically. A browser cannot truly lock a device: this detects leaving, it does not prevent it. Teachers can reopen an attempt to continue where it stopped, or restart it with new questions or a mix of old and new.
 - **Student learning:** immediate self-registration, own-class lessons and assignments, PDF submissions, timed quizzes, grades and feedback, notifications, and teacher messaging.
 - **Communication:** private notifications, Server-Sent Events, and class-authorized conversations.
 - **Operations:** validated system settings, immutable audit history with filtered CSV export, and Admin-only system health.

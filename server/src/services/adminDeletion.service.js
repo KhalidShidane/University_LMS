@@ -9,6 +9,7 @@ import User from '../models/User.js'
 import Lesson from '../models/Lesson.js'
 import Assignment from '../models/Assignment.js'
 import Quiz from '../models/Quiz.js'
+import QuizSelectionCounter from '../models/QuizSelectionCounter.js'
 import Submission from '../models/Submission.js'
 import QuizAttempt from '../models/QuizAttempt.js'
 import Conversation from '../models/Conversation.js'
@@ -50,6 +51,7 @@ async function removeQuizzes(records) {
   if (!records.length) return
   const ids = records.map((record) => record._id)
   await QuizAttempt.collection.deleteMany({ quiz: { $in: ids } })
+  await QuizSelectionCounter.collection.deleteMany({ _id: { $in: ids } })
   await Quiz.collection.deleteMany({ _id: { $in: ids } })
 }
 

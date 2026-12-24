@@ -70,7 +70,9 @@ test('quizzes enforce class access, server timers, answer privacy, grading, and 
     const visible = await studentRequest('/student/quizzes')
     const studentQuizzes = (await visible.json()).quizzes
     assert.equal(studentQuizzes.length, 1)
-    assert.equal(studentQuizzes[0].questions.some((question) => 'correctAnswer' in question || 'correctOption' in question), false)
+    // The list carries no question text at all (in bank mode each student only sees their own questions).
+    assert.equal(studentQuizzes[0].questions, undefined)
+    assert.equal(studentQuizzes[0].questionCount, 3)
     assert.equal((await request('/student/quizzes', { headers: { cookie: outsiderCookie } }).then((response) => response.json())).quizzes.length, 0)
     assert.equal((await request(`/student/quizzes/${created._id}`, { headers: { cookie: outsiderCookie } })).status, 404)
 
