@@ -6,10 +6,20 @@ import toast from 'react-hot-toast'
 import api, { apiErrorMessage } from '../../services/api.js'
 import { EmptyState, ErrorState, PageLoading } from '../../components/ui/States.jsx'
 import GradeScalePicker, { ratingFor } from '../../components/common/GradeScalePicker.jsx'
-import { QuizBankSettings, QuizExcelImport, QuizLockdownSettings, ReopenAttemptDialog, describeLeave, emptySelection, selectionTotalMarks } from '../../components/quiz/QuizBankTools.jsx'
+import { QuizBankSettings, QuizExcelImport, QuizLockdownSettings, QuizTypeMarks, ReopenAttemptDialog, describeLeave, emptySelection, selectionTotalMarks } from '../../components/quiz/QuizBankTools.jsx'
 import './TeacherQuizzesPage.css'
 
 const emptyQuestion = () => ({ questionType: 'multiple_choice', questionText: '', options: ['', ''], correctAnswer: 0, marks: 1 })
+/** Marks per type for an existing quiz: the bank's when drawing, otherwise those of the first question of each type. */
+function typeMarksOf(quiz) {
+  const marks = { ...emptySelection().marks, ...(quiz.selection?.marks || {}) }
+  if (quiz.selection?.enabled) return marks
+  for (const type of Object.keys(marks)) {
+    const first = quiz.questions.find((question) => question.questionType === type)
+    if (first) marks[type] = Number(first.marks ?? first.points) || 1
+  }
+  return marks
+}
 const emptyForm = (classId = '') => ({ title: '', description: '', instructions: '', classId, durationMinutes: 30, status: 'draft', showResults: false, questions: [emptyQuestion()], selection: emptySelection(), lockdown: true, maxWarnings: 2, waitForTeacher: true, instantReview: true, allowBack: false })
 const pageSize = 20
 const isBlankQuestion = (question) => !String(question.questionText || '').trim() && (question.options || []).every((option) => !String(option).trim())
@@ -48,18 +58,30 @@ export default function TeacherQuizzesPage() {
   const pageCount = form ? Math.max(1, Math.ceil(form.questions.length / pageSize)) : 1
   const currentPage = Math.min(page, pageCount - 1)
   function beginCreate() { setAlsoClasses(togetherWith(classes[0]?._id)); setEditing(null); setPage(0); setForm(emptyForm(classes[0]?._id || '')) }
-  function addImported(imported) {
-    const added = imported.map((question) => ({ ...emptyQuestion(), ...question, options: question.options || [] }))
-    setForm((current) => ({ ...current, questions: [...current.questions.filter((question) => !isBlankQuestion(question)), ...added] }))
+  /** Imported questions keep the marks written in the file; with none written they get the type's marks. */
+  function addImported(imported, fileMarks, type) {
+    setForm((current) => {
+      const typeMarks = fileMarks || current.selection.marks[type] || 1
+      const added = imported.map((question) => ({ ...emptyQuestion(), ...question, options: question.options || [], marks: fileMarks ? question.marks : typeMarks }))
+      const selection = fileMarks ? { ...current.selection, marks: { ...current.selection.marks, [type]: fileMarks } } : current.selection
+      return { ...current, selection, questions: [...current.questions.filter((question) => !isBlankQuestion(question)), ...added] }
+    })
     // Show the first page of the new questions.
     setPage(Math.floor(form.questions.filter((question) => !isBlankQuestion(question)).length / pageSize))
   }
   function beginEdit(quiz) {
     if (quiz.attemptsCount > 0) return toast.error('Questions are locked because students have started this quiz.')
     setAlsoClasses([]); setEditing(quiz); setPage(0)
-    setForm({ selection: quiz.selection ? { enabled: quiz.selection.enabled, counts: { ...quiz.selection.counts }, marks: { ...quiz.selection.marks } } : emptySelection(), lockdown: quiz.lockdown !== false, maxWarnings: quiz.maxWarnings ?? 2, waitForTeacher: Boolean(quiz.waitForTeacher), instantReview: Boolean(quiz.instantReview), allowBack: Boolean(quiz.allowBack), title: quiz.title, description: quiz.description || '', instructions: quiz.instructions || '', classId: quiz.classId?._id || quiz.classId || quiz.class?._id || quiz.class, durationMinutes: quiz.durationMinutes, status: quiz.status, showResults: quiz.showResults, questions: quiz.questions.map((q) => ({ questionType: q.questionType || 'multiple_choice', questionText: q.questionText || q.prompt, options: q.options || [], correctAnswer: q.correctAnswer ?? q.correctOption ?? 0, marks: q.marks || q.points || 1 })) })
+    setForm({ selection: { ...(quiz.selection ? { enabled: quiz.selection.enabled, counts: { ...quiz.selection.counts } } : emptySelection()), marks: typeMarksOf(quiz) }, lockdown: quiz.lockdown !== false, maxWarnings: quiz.maxWarnings ?? 2, waitForTeacher: Boolean(quiz.waitForTeacher), instantReview: Boolean(quiz.instantReview), allowBack: Boolean(quiz.allowBack), title: quiz.title, description: quiz.description || '', instructions: quiz.instructions || '', classId: quiz.classId?._id || quiz.classId || quiz.class?._id || quiz.class, durationMinutes: quiz.durationMinutes, status: quiz.status, showResults: quiz.showResults, questions: quiz.questions.map((q) => ({ questionType: q.questionType || 'multiple_choice', questionText: q.questionText || q.prompt, options: q.options || [], correctAnswer: q.correctAnswer ?? q.correctOption ?? 0, marks: q.marks || q.points || 1 })) })
   }
-  function changeQuestion(index, field, value) { setForm((current) => ({ ...current, questions: current.questions.map((q, i) => i === index ? { ...q, [field]: value } : q) })) }
+  function changeQuestion(index, field, value) {
+    // A question moved to another type takes that type's marks.
+    setForm((current) => ({ ...current, questions: current.questions.map((q, i) => i !== index ? q : field === 'questionType' ? { ...q, questionType: value, marks: current.selection.marks[value] || q.marks } : { ...q, [field]: value }) }))
+  }
+  /** Sets the marks of a type once: stored for the quiz and given to every question of that type. */
+  function changeTypeMarks(type, value) {
+    setForm((current) => ({ ...current, selection: { ...current.selection, marks: { ...current.selection.marks, [type]: value } }, questions: value === '' ? current.questions : current.questions.map((q) => q.questionType === type ? { ...q, marks: value } : q) }))
+  }
   function changeOption(index, optionIndex, value) { setForm((current) => ({ ...current, questions: current.questions.map((q, i) => i === index ? { ...q, options: q.options.map((option, j) => j === optionIndex ? value : option) } : q) })) }
   function moveQuestion(index, shift) {
     const target = index + shift
@@ -117,10 +139,11 @@ export default function TeacherQuizzesPage() {
         <PostToClasses editing={Boolean(editing)} current={classes.find((item) => String(item._id) === String(form.classId))} others={form.classId ? classes.filter((item) => String(item._id) !== String(form.classId)) : []} selected={alsoClasses} onChange={setAlsoClasses} />
         <label>Description<textarea rows="2" maxLength="5000" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label><label>Student instructions<textarea rows="3" maxLength="5000" value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></label>
         <QuizExcelImport onImported={addImported} />
-        <div className="quiz-question-builder-heading"><div><h3>{form.selection.enabled ? 'Question bank' : 'Questions'}</h3><p>{form.questions.length} question{form.questions.length === 1 ? '' : 's'}{form.selection.enabled ? ' in the bank' : ''} · {totalMarks} total marks{form.selection.enabled ? ' per student' : ''}</p></div><button className="button-secondary" type="button" onClick={() => { setForm({ ...form, questions: [...form.questions, emptyQuestion()] }); setPage(Math.floor(form.questions.length / pageSize)) }}><Plus size={15} /> Add question</button></div>
+        <QuizTypeMarks marks={form.selection.marks} questions={form.questions} onChange={changeTypeMarks} />
+        <div className="quiz-question-builder-heading"><div><h3>{form.selection.enabled ? 'Question bank' : 'Questions'}</h3><p>{form.questions.length} question{form.questions.length === 1 ? '' : 's'}{form.selection.enabled ? ' in the bank' : ''} · {totalMarks} total marks{form.selection.enabled ? ' per student' : ''}</p></div><button className="button-secondary" type="button" onClick={() => { setForm({ ...form, questions: [...form.questions, { ...emptyQuestion(), marks: form.selection.marks.multiple_choice || 1 }] }); setPage(Math.floor(form.questions.length / pageSize)) }}><Plus size={15} /> Add question</button></div>
         {pageCount > 1 && <div className="quiz-bank-pager"><button type="button" className="button-quiet" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ArrowUp size={13} /> Previous</button><span>Questions {currentPage * pageSize + 1}–{Math.min(form.questions.length, (currentPage + 1) * pageSize)} of {form.questions.length}</span><button type="button" className="button-quiet" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next <ArrowDown size={13} /></button></div>}
         <div className="quiz-question-builder">{form.questions.map((question, index) => (index < currentPage * pageSize || index >= (currentPage + 1) * pageSize) ? null : <article className="quiz-question-editor" key={index}><div className="quiz-question-editor-top"><b>Question {index + 1}</b><div><button type="button" className="icon-button" onClick={() => moveQuestion(index, -1)} disabled={index === 0} aria-label="Move question up"><ArrowUp size={15} /></button><button type="button" className="icon-button" onClick={() => moveQuestion(index, 1)} disabled={index === form.questions.length - 1} aria-label="Move question down"><ArrowDown size={15} /></button><button type="button" className="icon-button danger-icon" onClick={() => setForm({ ...form, questions: form.questions.filter((_, i) => i !== index) })} disabled={form.questions.length === 1} aria-label="Remove question"><Trash2 size={15} /></button></div></div>
-          <div className="quiz-question-fields"><label>Question text<textarea required rows="2" maxLength="2000" value={question.questionText} onChange={(e) => changeQuestion(index, 'questionText', e.target.value)} /></label><label>Type<select value={question.questionType} onChange={(e) => changeQuestion(index, 'questionType', e.target.value)}><option value="multiple_choice">Multiple choice</option><option value="true_false">True / False</option><option value="short_answer">Short answer</option></select></label>{form.selection.enabled ? <label>Marks<input disabled value={form.selection.marks[question.questionType] ?? 1} title="Set per question type in the bank settings below" /></label> : <label>Marks<input type="number" min="0.5" max="1000" step="0.5" value={question.marks} onChange={(e) => changeQuestion(index, 'marks', e.target.value)} /></label>}</div>
+          <div className="quiz-question-fields"><label>Question text<textarea required rows="2" maxLength="2000" value={question.questionText} onChange={(e) => changeQuestion(index, 'questionText', e.target.value)} /></label><label>Type<select value={question.questionType} onChange={(e) => changeQuestion(index, 'questionType', e.target.value)}><option value="multiple_choice">Multiple choice</option><option value="true_false">True / False</option><option value="short_answer">Short answer</option></select></label>{form.selection.enabled ? <label>Marks<input disabled value={form.selection.marks[question.questionType] ?? 1} title="Set in Marks per question type above" /></label> : <label>Marks<input type="number" min="0.5" max="1000" step="0.5" value={question.marks} onChange={(e) => changeQuestion(index, 'marks', e.target.value)} /></label>}</div>
           {question.questionType === 'multiple_choice' && <><div className="quiz-option-builder">{question.options.map((option, optionIndex) => <label key={optionIndex}>Option {optionIndex + 1}<input required maxLength="500" value={option} onChange={(e) => changeOption(index, optionIndex, e.target.value)} /></label>)}</div><div className="quiz-answer-row"><label>Correct option<select value={question.correctAnswer} onChange={(e) => changeQuestion(index, 'correctAnswer', e.target.value)}>{question.options.map((_, i) => <option value={i} key={i}>Option {i + 1}</option>)}</select></label>{question.options.length < 8 && <button className="button-quiet" type="button" onClick={() => changeQuestion(index, 'options', [...question.options, ''])}><Plus size={14} /> Add option</button>}{question.options.length > 2 && <button className="button-quiet" type="button" onClick={() => changeQuestion(index, 'options', question.options.slice(0, -1))}>Remove last option</button>}</div></>}
           {question.questionType === 'true_false' && <label className="quiz-correct-bool">Correct answer<select value={String(question.correctAnswer === true || question.correctAnswer === 'true')} onChange={(e) => changeQuestion(index, 'correctAnswer', e.target.value === 'true')}><option value="true">True</option><option value="false">False</option></select></label>}
           {question.questionType === 'short_answer' && <p className="quiz-manual-note">Students type a response. You will grade it after they submit.</p>}

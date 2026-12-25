@@ -879,8 +879,8 @@ export async function importQuizTemplate(req, res) {
   if (!req.file) fail(400, 'Choose the filled Excel template to upload')
   if (!/\.xlsx$/i.test(req.file.originalname || '')) fail(400, 'Upload the template as an Excel .xlsx file')
   try {
-    const questions = await importQuizQuestions(req.params.type, req.file.buffer)
-    return res.json({ success: true, questions })
+    const { questions, marks } = await importQuizQuestions(req.params.type, req.file.buffer)
+    return res.json({ success: true, questions, marks })
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ success: false, message: error.message, errors: error.details?.errors || [] })
     throw error

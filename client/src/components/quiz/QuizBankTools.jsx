@@ -46,8 +46,8 @@ export function QuizExcelImport({ onImported }) {
       const body = new FormData()
       body.append('file', file)
       const { data } = await api.post(`/teacher/quizzes/import/${uploadType}`, body)
-      onImported(data.questions)
-      toast.success(`${data.questions.length} ${typeLabels[uploadType].toLowerCase()} question${data.questions.length === 1 ? '' : 's'} added`)
+      onImported(data.questions, data.marks, uploadType)
+      toast.success(`${data.questions.length} ${typeLabels[uploadType].toLowerCase()} question${data.questions.length === 1 ? '' : 's'} added${data.marks ? ` · ${data.marks} mark${data.marks === 1 ? '' : 's'} each` : ''}`)
     } catch (e) {
       const errors = e.response?.data?.errors
       if (errors?.length) setProblems({ type: uploadType, file: file.name, message: apiErrorMessage(e), errors })
@@ -56,7 +56,7 @@ export function QuizExcelImport({ onImported }) {
   }
 
   return <section className="quiz-bank-section">
-    <div className="quiz-bank-section-heading"><FileSpreadsheet size={16} /><div><h3>Import questions from Excel</h3><p>Download the template for a question type, fill one question per row, then upload it. You can upload several files.</p></div></div>
+    <div className="quiz-bank-section-heading"><FileSpreadsheet size={16} /><div><h3>Import questions from Excel</h3><p>Download the template for a question type, fill one question per row, then upload it. Write the marks once, in the first row, and every question in the file gets them. You can upload several files.</p></div></div>
     <div className="quiz-import-grid">{questionTypes.map((type) => <div className="quiz-import-card" key={type}>
       <b>{typeLabels[type]}</b>
       <div><button type="button" className="button-quiet" disabled={Boolean(busy)} onClick={() => download(type)}><Download size={14} /> {busy === `download:${type}` ? 'Preparing…' : 'Template'}</button><button type="button" className="button-secondary" disabled={Boolean(busy)} onClick={() => chooseFile(type)}><Upload size={14} /> {busy === `upload:${type}` ? 'Reading…' : 'Upload'}</button></div>
@@ -66,7 +66,16 @@ export function QuizExcelImport({ onImported }) {
   </section>
 }
 
-/** Per-type questions per student and marks, with how many students the bank covers. */
+/** Marks for every question of a type, set once. Changing one sets all questions of that type. */
+export function QuizTypeMarks({ marks, questions, onChange }) {
+  const bank = bankCounts(questions)
+  return <section className="quiz-bank-section quiz-type-marks">
+    <div className="quiz-bank-section-heading"><ListChecks size={16} /><div><h3>Marks per question type</h3><p>Set the marks once for each type. Every question of that type gets them, including ones you add or import later.</p></div></div>
+    <div className="quiz-type-marks-grid">{questionTypes.map((type) => <label key={type}><span>{typeLabels[type]}<small>{bank[type]} question{bank[type] === 1 ? '' : 's'}</small></span><span className="quiz-type-marks-input"><input type="number" min="0.5" max="1000" step="0.5" aria-label={`Marks for each ${typeLabels[type].toLowerCase()} question`} value={marks[type]} onChange={(e) => onChange(type, e.target.value === '' ? '' : Number(e.target.value))} /><em>each</em></span></label>)}</div>
+  </section>
+}
+
+/** Per-type questions per student, with how many students the bank covers. */
 export function QuizBankSettings({ selection, onChange, questions, classStudents }) {
   const bank = bankCounts(questions)
   const set = (field, type, value) => onChange({ ...selection, [field]: { ...selection[field], [type]: value } })
@@ -79,8 +88,8 @@ export function QuizBankSettings({ selection, onChange, questions, classStudents
     <label className="quiz-bank-toggle"><input type="checkbox" checked={selection.enabled} onChange={(e) => onChange({ ...selection, enabled: e.target.checked, counts: e.target.checked && !perStudent ? { ...bank } : selection.counts })} /><Shuffle size={15} /><span><b>Give each student their own random questions</b><small>The questions above become a bank. Each student gets the number you set for each type, and students share as few questions as the bank allows.</small></span></label>
     {selection.enabled && <>
       <div className="quiz-bank-table" role="table">
-        <div role="row" className="quiz-bank-row quiz-bank-head"><span role="columnheader">Type</span><span role="columnheader">In bank</span><span role="columnheader">Per student</span><span role="columnheader">Marks each</span></div>
-        {questionTypes.map((type) => <div role="row" className="quiz-bank-row" key={type}><span role="cell">{typeLabels[type]}</span><span role="cell">{bank[type]}</span><span role="cell"><input type="number" min="0" max={bank[type]} step="1" aria-label={`${typeLabels[type]} questions per student`} value={selection.counts[type]} onChange={(e) => set('counts', type, e.target.value === '' ? '' : Number(e.target.value))} disabled={!bank[type]} /></span><span role="cell"><input type="number" min="0.5" max="1000" step="0.5" aria-label={`Marks for each ${typeLabels[type]} question`} value={selection.marks[type]} onChange={(e) => set('marks', type, e.target.value === '' ? '' : Number(e.target.value))} disabled={!bank[type]} /></span></div>)}
+        <div role="row" className="quiz-bank-row quiz-bank-head"><span role="columnheader">Type</span><span role="columnheader">In bank</span><span role="columnheader">Per student</span><span role="columnheader">Marks</span></div>
+        {questionTypes.map((type) => <div role="row" className="quiz-bank-row" key={type}><span role="cell">{typeLabels[type]}</span><span role="cell">{bank[type]}</span><span role="cell"><input type="number" min="0" max={bank[type]} step="1" aria-label={`${typeLabels[type]} questions per student`} value={selection.counts[type]} onChange={(e) => set('counts', type, e.target.value === '' ? '' : Number(e.target.value))} disabled={!bank[type]} /></span><span role="cell">{Number(selection.counts[type]) > 0 ? (Number(selection.counts[type]) || 0) * (Number(selection.marks[type]) || 0) : '–'}</span></div>)}
       </div>
       <p className={`quiz-bank-capacity ${short ? 'quiz-bank-capacity-short' : ''}`}>
         {!perStudent ? 'Set how many questions each student gets.' : <>Each student gets {perStudent} question{perStudent === 1 ? '' : 's'} worth {selectionTotalMarks(selection)} marks. The bank covers <b>{capacity}</b> student{capacity === 1 ? '' : 's'} with no shared question{classStudents ? <> · the class has <b>{classStudents}</b></> : ''}.</>}

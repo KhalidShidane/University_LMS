@@ -25,8 +25,10 @@ test('each template has its header row and an instructions sheet', async () => {
 test('multiple choice rows import with the right answer index', async () => {
   const headers = quizTemplates.multiple_choice.headers
   const row = (text, options, answer) => [text, ...options, ...Array(8 - options.length).fill(''), answer]
-  const questions = await importQuizQuestions('multiple_choice', await workbook([headers, row('2 + 2?', ['3', '4', '5'], 'B'), row('Capital of Somalia?', ['Mogadishu', 'Hargeisa'], 'a')]))
+  const { questions, marks } = await importQuizQuestions('multiple_choice', await workbook([headers, row('2 + 2?', ['3', '4', '5'], 'B'), row('Capital of Somalia?', ['Mogadishu', 'Hargeisa'], 'a')]))
   assert.deepEqual(questions.map((question) => question.correctAnswer), [1, 0])
+  assert.equal(marks, null)
+  assert.deepEqual(questions.map((question) => question.marks), [1, 1])
   assert.deepEqual(questions[0].options, ['3', '4', '5'])
 })
 
@@ -40,11 +42,31 @@ test('row problems are all reported with their row numbers', async () => {
 })
 
 test('true / false accepts common spellings and rejects others', async () => {
-  const questions = await importQuizQuestions('true_false', await workbook([['questionText', 'correctAnswer'], ['Water is wet', 'TRUE'], ['Fire is cold', 'been']]))
+  const { questions } = await importQuizQuestions('true_false', await workbook([['questionText', 'correctAnswer'], ['Water is wet', 'TRUE'], ['Fire is cold', 'been']]))
   assert.deepEqual(questions.map((question) => question.correctAnswer), [true, false])
   await assert.rejects(importQuizQuestions('true_false', await workbook([['questionText', 'correctAnswer'], ['Maybe', 'perhaps']])), /row/)
 })
 
 test('a file made from another template is refused', async () => {
   await assert.rejects(importQuizQuestions('true_false', await workbook([['questionText'], ['Explain osmosis']])), /not the true or false template/)
+})
+
+test('marks written once in the first row apply to every row left empty', async () => {
+  const { questions, marks } = await importQuizQuestions('true_false', await workbook([quizTemplates.true_false.headers, ['Water is wet', 'True', '2'], ['Fire is cold', 'False', ''], ['Ice is hot', 'False', '5'], ['Sun is a star', 'True']]))
+  assert.equal(marks, 2)
+  assert.deepEqual(questions.map((question) => question.marks), [2, 2, 5, 2])
+})
+
+test('marks accept a decimal comma and reject bad values', async () => {
+  const { questions } = await importQuizQuestions('short_answer', await workbook([quizTemplates.short_answer.headers, ['Explain osmosis', '2,5']]))
+  assert.equal(questions[0].marks, 2.5)
+  await assert.rejects(importQuizQuestions('short_answer', await workbook([quizTemplates.short_answer.headers, ['Explain', 'ten'], ['Describe', '0']])), (error) => {
+    assert.deepEqual(error.details.errors.map((item) => item.row), [2, 3])
+    assert.match(error.details.errors[0].message, /marks must be a number/)
+    return true
+  })
+})
+
+test('templates have a marks column', () => {
+  for (const template of Object.values(quizTemplates)) assert.equal(template.headers.at(-1), 'marks')
 })
