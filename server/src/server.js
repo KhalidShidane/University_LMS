@@ -7,6 +7,7 @@ import { startAssignmentDeadlineNotifications } from './services/assignmentDeadl
 import { closeAllNotificationStreams } from './services/notificationRealtime.service.js'
 import { validateProductionConfig } from './config/securityConfig.js'
 import { startEmailNotifications } from './services/emailNotifications.service.js'
+import { startQuizAutoClose } from './services/quizAutoClose.service.js'
 
 export async function startServer() {
   validateProductionConfig()
@@ -16,7 +17,8 @@ export async function startServer() {
     console.info('MongoDB connected')
     const stopAssignmentReminders = startAssignmentDeadlineNotifications()
     const stopEmailNotifications = startEmailNotifications()
-    stopDeadlineNotifications = () => { stopAssignmentReminders(); stopEmailNotifications() }
+    const stopQuizAutoClose = startQuizAutoClose()
+    stopDeadlineNotifications = () => { stopAssignmentReminders(); stopEmailNotifications(); stopQuizAutoClose() }
   } catch {
     if (process.env.NODE_ENV === 'production') {
       await disconnectDatabase().catch(() => {})

@@ -18,7 +18,7 @@ import { maxAssignmentAttachments, maxAttachmentBytes } from '../services/assign
 import { auditMutations } from '../middleware/requestSecurity.middleware.js'
 import {
   createTeacherQuiz, downloadQuizTemplate, getTeacherQuiz, gradeTeacherQuizAnswer, importQuizTemplate, listTeacherQuizAttempts,
-  listTeacherQuizzesV2, postQuizToClasses, reopenTeacherQuizAttempt, updateTeacherQuiz, updateTeacherQuizOpen, updateTeacherQuizStatus, updateQuizResults,
+  listTeacherQuizzesV2, postQuizToClasses, reopenTeacherQuizAttempt, updateTeacherQuiz, updateTeacherQuizOpen, setQuizExtensions, updateTeacherQuizStatus, updateQuizResults,
 } from '../controllers/quizzes.controller.js'
 
 const router = Router()
@@ -63,6 +63,7 @@ router.put('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id', asyncHandler(updateTeacherQuiz))
 router.patch('/quizzes/:id/status', asyncHandler(updateTeacherQuizStatus))
 router.patch('/quizzes/:id/open', asyncHandler(updateTeacherQuizOpen))
+router.post('/quizzes/:id/extensions', asyncHandler(setQuizExtensions))
 router.post('/quizzes/:id/classes', asyncHandler(postQuizToClasses))
 router.get('/quizzes/:id/attempts', asyncHandler(listTeacherQuizAttempts))
 router.patch('/attempts/:attemptId/grade', asyncHandler(gradeTeacherQuizAnswer))

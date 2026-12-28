@@ -82,6 +82,11 @@ const quizSchema = new mongoose.Schema({
   // Off: one question at a time and no going back after "Next". On: students move freely.
   allowBack: { type: Boolean, default: false },
   openedAt: { type: Date, default: null },
+  // Students the teacher let in outside the quiz times (for example after it closed), each until their own time.
+  extensions: {
+    type: [new mongoose.Schema({ student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }, until: { type: Date, required: true } }, { _id: false })],
+    default: [],
+  },
   maxWarnings: { type: Number, default: 2, min: 0, max: 5 },
 }, { timestamps: true, versionKey: false })
 

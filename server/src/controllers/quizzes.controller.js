@@ -84,7 +84,9 @@ const isQuizOpen = (quiz) => !quiz.waitForTeacher || Boolean(quiz.openedAt)
 
 function safeQuiz(quiz, { includeCorrect = false } = {}) {
   const value = typeof quiz.toObject === 'function' ? quiz.toObject() : quiz
-  const status = value.status || (value.isPublished ? 'published' : 'draft')
+  const stored = value.status || (value.isPublished ? 'published' : 'draft')
+  // Past its close time a published quiz shows as closed at once; the background check saves it.
+  const status = stored === 'published' && value.dueDate && new Date(value.dueDate) <= new Date() ? 'closed' : stored
   const { selectionSeed, ...rest } = value
   const selection = selectionSummary(value)
   return {
@@ -362,6 +364,15 @@ export async function updateTeacherQuizStatus(req, res) {
   if (status === 'published') {
     await requireAssignedClass(req.user, quiz.class)
     if (!quiz.questions.length) fail(400, 'Add at least one question before publishing')
+    // Reopening can set a new close time (or none) for this quiz and its copies in other classes.
+    if (req.body && 'endDate' in req.body) {
+      const endDate = req.body.endDate ? new Date(req.body.endDate) : null
+      if (endDate && Number.isNaN(endDate.getTime())) fail(400, 'Enter a valid close time')
+      if (endDate && endDate <= new Date()) fail(400, 'Choose a close time in the future')
+      quiz.dueDate = endDate
+      if (endDate && quiz.availableFrom && quiz.availableFrom >= endDate) quiz.availableFrom = new Date()
+      if (quiz.postGroup) await Quiz.updateMany({ postGroup: quiz.postGroup, createdBy: req.user._id, _id: { $ne: quiz._id } }, { $set: { dueDate: endDate } })
+    }
     if (quiz.dueDate && quiz.dueDate <= new Date()) fail(400, 'Set an end date in the future before publishing')
   }
   const wasPublished = quiz.status === 'published' || quiz.isPublished
@@ -388,6 +399,36 @@ export async function updateTeacherQuizOpen(req, res) {
   }
   await quiz.populate('class', 'name classCode')
   return res.json({ success: true, quiz: safeQuiz(quiz, { includeCorrect: true }) })
+}
+
+/**
+ * Opens the quiz for chosen students only, for example after it closed: each may start it until
+ * `until`. With several classes, each student is added to their own class's copy. `until: null` removes it.
+ */
+export async function setQuizExtensions(req, res) {
+  const quiz = await ownedQuiz(req.user._id, req.params.id)
+  if (!quiz) return res.status(404).json({ success: false, message: 'Quiz not found' })
+  const studentIds = [...new Set((Array.isArray(req.body?.studentIds) ? req.body.studentIds : []).map(String))]
+  if (!studentIds.length || studentIds.length > 500 || !studentIds.every((id) => mongoose.isValidObjectId(id))) fail(400, 'Choose at least one student')
+  const until = req.body?.until ? new Date(req.body.until) : null
+  if (until && (Number.isNaN(until.getTime()) || until <= new Date())) fail(400, 'Choose a time in the future')
+  const copies = quiz.postGroup ? await Quiz.find({ postGroup: quiz.postGroup, createdBy: req.user._id }) : [quiz]
+  const students = await User.find({ _id: { $in: studentIds }, role: 'student' }).select('_id class fullName').lean()
+  if (students.length !== studentIds.length) fail(400, 'Some students were not found')
+  const changed = new Set()
+  for (const student of students) {
+    const copy = copies.find((item) => String(item.class) === String(student.class))
+    if (!copy) fail(400, `${student.fullName} is not in a class that has this quiz`)
+    await requireAssignedClass(req.user, copy.class)
+    copy.extensions = (copy.extensions || []).filter((item) => String(item.student) !== String(student._id))
+    if (until) copy.extensions.push({ student: student._id, until })
+    changed.add(copy)
+  }
+  for (const copy of changed) await copy.save()
+  if (until) {
+    await notifyUsers(students.map((student) => student._id), { type: 'new_quiz', title: 'Quiz opened for you', message: `${quiz.title} is open for you until ${new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(until)}.`, senderId: req.user._id, relatedEntityType: 'quiz', relatedEntityId: quiz._id }, `quiz-extension:${quiz._id}:${until.getTime()}`)
+  }
+  return res.json({ success: true, updated: students.length, extensions: copies.flatMap((copy) => (copy.extensions || []).map((item) => ({ student: item.student, until: item.until }))) })
 }
 
 export async function updateQuizResults(req, res) {
@@ -418,7 +459,12 @@ const isFinished = (attempt) => ['submitted', 'auto_submitted', 'graded', 'expir
 const closedForLeaving = (attempt) => attempt.autoSubmitReason === 'leaves'
 // A quiz with an end time keeps its questions closed until that time, so students who finish
 // early cannot pass the answers on; then every student's review opens together.
-const beforeEnd = (quiz, now = new Date()) => Boolean(quiz.dueDate) && now < new Date(quiz.dueDate)
+// The quiz ends at its close time, or later while a student it was opened for still has time.
+const endOf = (quiz) => {
+  const times = [quiz.dueDate, ...(quiz.extensions || []).map((item) => item.until)].filter(Boolean).map((value) => new Date(value).getTime())
+  return quiz.dueDate && times.length ? new Date(Math.max(...times)) : null
+}
+const beforeEnd = (quiz, now = new Date()) => Boolean(quiz.dueDate) && now < endOf(quiz)
 const reviewOpen = (quiz, attempt) => isFinished(attempt) && !closedForLeaving(attempt) && (Boolean(quiz.showResults) || !beforeEnd(quiz))
 const answersReleased = (quiz, attempt) => !closedForLeaving(attempt) && (Boolean(quiz.showResults) || (isFinished(attempt) && (quiz.dueDate ? !beforeEnd(quiz) : Boolean(quiz.instantReview))))
 
@@ -503,6 +549,12 @@ async function finalizeAttempt(quiz, attempt, reason = null) {
   return current
 }
 
+/** The time this student may still start the quiz until, when the teacher opened it for them. */
+function extensionFor(quiz, studentId, now = new Date()) {
+  const extension = (quiz.extensions || []).find((item) => String(item.student) === String(studentId) && new Date(item.until) > now)
+  return extension ? new Date(extension.until) : null
+}
+
 async function expireIfNeeded(quiz, attempt) {
   const now = new Date()
   if (isActive(attempt) && attempt.endsAt <= now) return finalizeAttempt(quiz, attempt, 'time')
@@ -532,7 +584,12 @@ export async function listStudentQuizzesV2(req, res) {
     })
     const latest = history[0] || null
     // No question text here: in bank mode each student only ever sees their own questions.
-    return { ...quizSummaryForStudent(quiz), attempt: latest, attempts: history, resultsReleased: Boolean(quiz.showResults) }
+    const summary = { ...quizSummaryForStudent(quiz), attempt: latest, attempts: history, resultsReleased: Boolean(quiz.showResults) }
+    delete summary.extensions
+    // Opened for this student alone: show it as open until their own time.
+    const extendedUntil = extensionFor(quiz, req.user._id)
+    if (extendedUntil) Object.assign(summary, { status: 'published', isOpen: true, startDate: quiz.availableFrom && quiz.availableFrom < new Date() ? quiz.availableFrom : new Date(), endDate: extendedUntil, extendedUntil })
+    return summary
   }) })
 }
 
@@ -586,15 +643,20 @@ export async function startStudentQuiz(req, res) {
   previous = await QuizAttempt.find({ quiz: quiz._id, student: req.user._id }).sort({ startedAt: -1 }).exec()
   const active = previous.find((item) => isActive(item) && item.endsAt > now)
   if (active) return res.json(attemptPayload(quiz, active, now))
-  if (quiz.status !== 'published' && quiz.isPublished !== true) fail(403, 'This quiz is closed to new attempts')
-  const start = quiz.availableFrom || quiz.createdAt
-  if (start && now < start) fail(403, 'This quiz is not available yet')
-  if (quiz.dueDate && now >= quiz.dueDate) fail(403, 'The quiz availability window has ended')
-  if (!isQuizOpen(quiz)) fail(403, 'Your teacher has not opened this quiz yet. It will open here when they do.')
+  // Opened for this student by the teacher: the quiz times and status do not apply, only their own time.
+  const extendedUntil = extensionFor(quiz, req.user._id, now)
+  if (!extendedUntil) {
+    if (quiz.status !== 'published' && quiz.isPublished !== true) fail(403, 'This quiz is closed to new attempts')
+    const start = quiz.availableFrom || quiz.createdAt
+    if (start && now < start) fail(403, 'This quiz is not available yet')
+    if (quiz.dueDate && now >= quiz.dueDate) fail(403, 'The quiz availability window has ended')
+    if (!isQuizOpen(quiz)) fail(403, 'Your teacher has not opened this quiz yet. It will open here when they do.')
+  }
   const attemptLimit = quiz.attemptLimit || 1
   const finished = previous.filter((item) => ['submitted', 'auto_submitted', 'graded', 'expired'].includes(item.status))
   if (finished.length >= attemptLimit) fail(409, 'You have used all available attempts')
-  const expiresAt = new Date(Math.min(now.getTime() + quiz.durationMinutes * 60_000, quiz.dueDate ? quiz.dueDate.getTime() : Infinity))
+  const closesAt = extendedUntil || quiz.dueDate
+  const expiresAt = new Date(Math.min(now.getTime() + quiz.durationMinutes * 60_000, closesAt ? closesAt.getTime() : Infinity))
   // A retake prefers questions this student has not had yet.
   const seen = new Set(previous.flatMap((item) => item.seenQuestions || []).map(String))
   const draw = await drawQuestionSet(quiz, { exclude: seen })
@@ -715,7 +777,7 @@ export async function submitStudentQuizAttempt(req, res) {
   const output = safeAttempt(attempt)
   const resultsReleased = scoreAvailableToStudent(quiz, attempt)
   if (!resultsReleased) { output.score = null; output.maxScore = null }
-  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: answersReleased(quiz, attempt), reviewOpen: reviewOpen(quiz, attempt), reviewOpensAt: quiz.dueDate || null })
+  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: answersReleased(quiz, attempt), reviewOpen: reviewOpen(quiz, attempt), reviewOpensAt: endOf(quiz) })
 }
 
 export async function getStudentQuizResult(req, res) {
@@ -728,7 +790,7 @@ export async function getStudentQuizResult(req, res) {
   // Before the end time the student sees the score only, not the questions.
   if (beforeEnd(quiz) && !quiz.showResults) {
     result.questions = []
-    return res.json({ success: true, released: true, detailsReleased: false, reviewOpensAt: quiz.dueDate, result })
+    return res.json({ success: true, released: true, detailsReleased: false, reviewOpensAt: endOf(quiz), result })
   }
   if (detailsReleased) {
     result.questions = questions.map((question) => {

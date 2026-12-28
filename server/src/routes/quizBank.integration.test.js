@@ -221,6 +221,40 @@ test('question banks give each student their own questions, count leaves, and le
     const afterReview = await afterEnd.json()
     assert.equal(afterReview.detailsReleased, true)
     assert.equal(afterReview.questions[0].result, 'correct')
+
+    // Past its close time the quiz shows as closed; the teacher can reopen it until a new close time.
+    const teacherList = (await (await asTeacher('/teacher/quizzes')).json()).quizzes
+    assert.equal(teacherList.find((quiz) => quiz._id === timed._id).status, 'closed')
+    assert.equal((await asTeacher(`/teacher/quizzes/${timed._id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'published', endDate: new Date(Date.now() - 1000).toISOString() }) })).status, 400)
+    const reopened = await asTeacher(`/teacher/quizzes/${timed._id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'published', endDate: new Date(Date.now() + 600_000).toISOString() }) })
+    assert.equal(reopened.status, 200)
+    const reopenedQuiz = (await reopened.json()).quiz
+    assert.equal(reopenedQuiz.status, 'published')
+    assert.ok(new Date(reopenedQuiz.endDate) > new Date())
+
+    // Closed again, the teacher opens it for one student only; the others stay shut out.
+    assert.equal((await asTeacher(`/teacher/quizzes/${timed._id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) })).status, 200)
+    assert.equal((await asStudent(0, `/student/quizzes/${timed._id}/start`, { method: 'POST' })).status, 403)
+    const extendPath = `/teacher/quizzes/${timed._id}/extensions`
+    assert.equal((await asTeacher(extendPath, { method: 'POST', body: JSON.stringify({ studentIds: [String(students[0]._id)], until: new Date(Date.now() - 1000).toISOString() }) })).status, 400)
+    const until = new Date(Date.now() + 10 * 60_000)
+    const extended = await asTeacher(extendPath, { method: 'POST', body: JSON.stringify({ studentIds: [String(students[0]._id)], until: until.toISOString() }) })
+    assert.equal(extended.status, 200)
+    assert.equal((await extended.json()).extensions.length, 1)
+    const forOpened = (await (await asStudent(0, '/student/quizzes')).json()).quizzes.find((quiz) => quiz._id === timed._id)
+    const forOthers = (await (await asStudent(1, '/student/quizzes')).json()).quizzes.find((quiz) => quiz._id === timed._id)
+    assert.equal(forOpened.status, 'published')
+    assert.equal(new Date(forOpened.extendedUntil).getTime(), until.getTime())
+    assert.equal(forOthers.status, 'closed')
+    assert.equal(forOthers.extensions, undefined)
+    assert.equal((await asStudent(1, `/student/quizzes/${timed._id}/start`, { method: 'POST' })).status, 403)
+    const extendedStart = await asStudent(0, `/student/quizzes/${timed._id}/start`, { method: 'POST' })
+    assert.equal(extendedStart.status, 201)
+    assert.ok(new Date((await extendedStart.json()).attempt.endsAt) <= until)
+    // While that student still has time, the others' review stays shut so answers cannot be passed on.
+    assert.equal((await (await asStudent(2, '/student/quizzes')).json()).quizzes.find((quiz) => quiz._id === timed._id).attempt.reviewOpen, false)
+    assert.equal((await asTeacher(extendPath, { method: 'POST', body: JSON.stringify({ studentIds: [String(students[0]._id)], until: null }) })).status, 200)
+    assert.equal((await (await asStudent(0, '/student/quizzes')).json()).quizzes.find((quiz) => quiz._id === timed._id).status, 'closed')
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
     if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
