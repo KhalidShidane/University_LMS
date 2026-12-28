@@ -13,7 +13,7 @@ const questionSchema = new mongoose.Schema({
   options: { type: [{ type: String, trim: true, maxlength: 500 }], default: [] },
   correctOption: { type: Number, min: 0, default: undefined },
   correctAnswer: { type: mongoose.Schema.Types.Mixed, default: undefined },
-  points: { type: Number, alias: 'marks', default: 1, min: 0.5, max: 1000 },
+  points: { type: Number, alias: 'marks', default: 1, min: 0.01, max: 1000 },
   order: { type: Number, default: 0, min: 0 },
 }, { _id: true })
 
@@ -65,7 +65,7 @@ const quizSchema = new mongoose.Schema({
     type: new mongoose.Schema({
       enabled: { type: Boolean, default: false },
       counts: { multiple_choice: { type: Number, default: 0, min: 0, max: maxQuestions }, true_false: { type: Number, default: 0, min: 0, max: maxQuestions }, short_answer: { type: Number, default: 0, min: 0, max: maxQuestions } },
-      marks: { multiple_choice: { type: Number, default: 1, min: 0.5, max: 1000 }, true_false: { type: Number, default: 1, min: 0.5, max: 1000 }, short_answer: { type: Number, default: 1, min: 0.5, max: 1000 } },
+      marks: { multiple_choice: { type: Number, default: 1, min: 0.01, max: 1000 }, true_false: { type: Number, default: 1, min: 0.01, max: 1000 }, short_answer: { type: Number, default: 1, min: 0.01, max: 1000 } },
     }, { _id: false }),
     default: () => ({ enabled: false }),
   },
@@ -112,12 +112,15 @@ quizSchema.pre('validate', async function validateQuiz() {
 /** Marks one student can earn: the drawn questions in bank mode, otherwise every question. */
 export function quizTotalMarks(quiz) {
   const questions = quiz.questions || []
-  if (!quiz.selection?.enabled) return questions.reduce((sum, question) => sum + Number(question.points || 0), 0)
+  if (!quiz.selection?.enabled) return roundMarks(questions.reduce((sum, question) => sum + Number(question.points || 0), 0))
   return questionTypes.reduce((sum, type) => {
     const available = questions.filter((question) => question.questionType === type).length
-    return sum + Math.min(available, Number(quiz.selection.counts?.[type] || 0)) * Number(quiz.selection.marks?.[type] || 1)
+    return roundMarks(sum + Math.min(available, Number(quiz.selection.counts?.[type] || 0)) * Number(quiz.selection.marks?.[type] || 1))
   }, 0)
 }
+
+/** Marks to two decimals, so a total split over questions (12 over 20 = 0.6 each) adds back up exactly. */
+export const roundMarks = (value) => Math.round(Number(value || 0) * 100) / 100
 
 registerCacheInvalidation(quizSchema)
 const Quiz = mongoose.models.Quiz || mongoose.model('Quiz', quizSchema)

@@ -22,9 +22,15 @@ export function distinctStudents(bank, counts) {
   return limits.length ? Math.min(...limits) : 0
 }
 
+/** Marks to two decimals: 12 marks over 20 questions is 0.6 each and adds back up to 12. */
+export const roundMarks = (value) => Math.round(Number(value || 0) * 100) / 100
+
 export function selectionTotalMarks(selection) {
-  return questionTypes.reduce((sum, type) => sum + (Number(selection.counts[type]) || 0) * (Number(selection.marks[type]) || 0), 0)
+  return roundMarks(questionTypes.reduce((sum, type) => sum + (Number(selection.counts[type]) || 0) * (Number(selection.marks[type]) || 0), 0))
 }
+
+/** The total marks the teacher gave a type: typed in, or questions per student times marks each. */
+export const typeTotal = (selection, type) => selection.totals?.[type] ?? roundMarks((Number(selection.counts[type]) || 0) * (Number(selection.marks[type]) || 0))
 
 /** Download a template for one question type, or upload a filled one. */
 export function QuizExcelImport({ onImported }) {
@@ -78,7 +84,12 @@ export function QuizTypeMarks({ marks, questions, onChange }) {
 /** Per-type questions per student, with how many students the bank covers. */
 export function QuizBankSettings({ selection, onChange, questions, classStudents }) {
   const bank = bankCounts(questions)
-  const set = (field, type, value) => onChange({ ...selection, [field]: { ...selection[field], [type]: value } })
+  // The teacher sets how many questions each student gets and the total marks for them; each
+  // question is worth the total divided by that number.
+  function change(type, { count = selection.counts[type], total = typeTotal(selection, type) }) {
+    const each = Number(count) > 0 && Number(total) > 0 ? Number(total) / Number(count) : selection.marks[type]
+    onChange({ ...selection, counts: { ...selection.counts, [type]: count }, totals: { ...(selection.totals || {}), [type]: total }, marks: { ...selection.marks, [type]: each } })
+  }
   const capacity = distinctStudents(bank, selection.counts)
   const perStudent = questionTypes.reduce((sum, type) => sum + (Number(selection.counts[type]) || 0), 0)
   const short = classStudents > 0 && perStudent > 0 && capacity < classStudents
@@ -88,8 +99,8 @@ export function QuizBankSettings({ selection, onChange, questions, classStudents
     <label className="quiz-bank-toggle"><input type="checkbox" checked={selection.enabled} onChange={(e) => onChange({ ...selection, enabled: e.target.checked, counts: e.target.checked && !perStudent ? { ...bank } : selection.counts })} /><Shuffle size={15} /><span><b>Give each student their own random questions</b><small>The questions above become a bank. Each student gets the number you set for each type, and students share as few questions as the bank allows.</small></span></label>
     {selection.enabled && <>
       <div className="quiz-bank-table" role="table">
-        <div role="row" className="quiz-bank-row quiz-bank-head"><span role="columnheader">Type</span><span role="columnheader">In bank</span><span role="columnheader">Per student</span><span role="columnheader">Marks each</span><span role="columnheader">Total</span></div>
-        {questionTypes.map((type) => <div role="row" className="quiz-bank-row" key={type}><span role="cell">{typeLabels[type]}</span><span role="cell">{bank[type]}</span><span role="cell"><input type="number" min="0" max={bank[type]} step="1" aria-label={`${typeLabels[type]} questions per student`} value={selection.counts[type]} onChange={(e) => set('counts', type, e.target.value === '' ? '' : Number(e.target.value))} disabled={!bank[type]} /></span><span role="cell"><input type="number" min="0.5" max="1000" step="0.5" aria-label={`Marks for each ${typeLabels[type].toLowerCase()} question`} value={selection.marks[type]} onChange={(e) => set('marks', type, e.target.value === '' ? '' : Number(e.target.value))} disabled={!bank[type]} /></span><span role="cell">{Number(selection.counts[type]) > 0 ? (Number(selection.counts[type]) || 0) * (Number(selection.marks[type]) || 0) : '–'}</span></div>)}
+        <div role="row" className="quiz-bank-row quiz-bank-head"><span role="columnheader">Type</span><span role="columnheader">In bank</span><span role="columnheader">Per student</span><span role="columnheader">Total marks</span><span role="columnheader">Each</span></div>
+        {questionTypes.map((type) => { const count = Number(selection.counts[type]) || 0; return <div role="row" className="quiz-bank-row" key={type}><span role="cell">{typeLabels[type]}</span><span role="cell">{bank[type]}</span><span role="cell"><input type="number" min="0" max={bank[type]} step="1" aria-label={`${typeLabels[type]} questions per student`} value={selection.counts[type]} onChange={(e) => change(type, { count: e.target.value === '' ? '' : Number(e.target.value) })} disabled={!bank[type]} /></span><span role="cell"><input type="number" min="0.01" max="100000" step="any" aria-label={`Total marks for ${typeLabels[type].toLowerCase()} questions`} value={count ? typeTotal(selection, type) : ''} placeholder={count ? '' : '–'} onChange={(e) => change(type, { total: e.target.value === '' ? '' : Number(e.target.value) })} disabled={!count} /></span><span role="cell" className="quiz-bank-each">{count && Number(typeTotal(selection, type)) > 0 ? roundMarks(Number(typeTotal(selection, type)) / count) : '–'}</span></div> })}
       </div>
       <p className={`quiz-bank-capacity ${short ? 'quiz-bank-capacity-short' : ''}`}>
         {!perStudent ? 'Set how many questions each student gets.' : <>Each student gets {perStudent} question{perStudent === 1 ? '' : 's'} worth {selectionTotalMarks(selection)} marks. The bank covers <b>{capacity}</b> student{capacity === 1 ? '' : 's'} with no shared question{classStudents ? <> · the class has <b>{classStudents}</b></> : ''}.</>}

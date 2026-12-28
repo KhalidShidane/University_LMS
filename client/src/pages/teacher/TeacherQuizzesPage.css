@@ -91,3 +91,5 @@
   .quiz-attempt-line .button-secondary { grid-column: 1 / -1; justify-content: center; }
   .quiz-attempt-detail-heading { flex-wrap: wrap; }
 }
+.quiz-limit-note { color: var(--muted); font-size: max(11px, var(--fs-floor, 0px)); font-weight: 500; }
+.quiz-builder-grid { align-items: start; }

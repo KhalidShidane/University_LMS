@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 import Class from '../models/Class.js'
-import Quiz, { maxQuestions, quizTotalMarks } from '../models/Quiz.js'
+import Quiz, { maxQuestions, quizTotalMarks, roundMarks } from '../models/Quiz.js'
 import QuizAttempt from '../models/QuizAttempt.js'
 import { nextSelectionSlot } from '../models/QuizSelectionCounter.js'
 import User from '../models/User.js'
@@ -208,7 +208,7 @@ function parseSelection(value) {
     if (!Number.isInteger(count) || count < 0 || count > maxQuestions) fail(400, `Questions per student for ${typeLabels[type]} must be a whole number`)
     counts[type] = count
     const mark = Number(input.marks?.[type] ?? 1)
-    if (!Number.isFinite(mark) || mark < 0.5 || mark > 1000) fail(400, `Marks for each ${typeLabels[type]} question must be between 0.5 and 1,000`)
+    if (!Number.isFinite(mark) || mark < 0.01 || mark > 1000) fail(400, `Marks for each ${typeLabels[type]} question must be between 0.01 and 1,000`)
     marks[type] = mark
   }
   if (enabled && !questionTypes.some((type) => counts[type] > 0)) fail(400, 'Give each student at least one question')
@@ -477,6 +477,7 @@ async function finalizeAttempt(quiz, attempt, reason = null) {
     }
     if (answer.marksAwarded !== null) score += Number(answer.marksAwarded || 0)
   }
+  score = roundMarks(score)
   const status = automatic ? 'auto_submitted' : 'submitted'
   let gradedAt = null
   if (!automatic && !pendingManualAnswers(quiz, attempt)) {
@@ -568,7 +569,7 @@ async function drawQuestionSet(quiz, options = {}) {
     if (perStudent >= totalBank || !(await QuizAttempt.exists({ quiz: quiz._id, setKey: key }))) break
   }
   const questionSet = toQuestionSet(best.allocation)
-  const maxScore = best.allocation.reduce((sum, { question }) => sum + Number(question.points), 0)
+  const maxScore = roundMarks(best.allocation.reduce((sum, { question }) => sum + Number(question.points), 0))
   return { questionSet, setKey: best.key, maxScore, questionIds: best.allocation.map(({ question }) => question._id) }
 }
 
@@ -788,7 +789,7 @@ export async function gradeTeacherQuizAnswer(req, res) {
   if (!Number.isFinite(marks) || marks < 0 || marks > question.points) fail(400, `Marks must be between 0 and ${question.points}`)
   answer.marksAwarded = marks
   answer.feedback = String(req.body.feedback || '').trim().slice(0, 3000)
-  attempt.score = attempt.answers.reduce((sum, item) => sum + (item.marksAwarded === null ? 0 : Number(item.marksAwarded || 0)), 0)
+  attempt.score = roundMarks(attempt.answers.reduce((sum, item) => sum + (item.marksAwarded === null ? 0 : Number(item.marksAwarded || 0)), 0))
   if (!pendingManualAnswers(quiz, attempt)) { attempt.status = 'graded'; attempt.gradedAt = new Date() }
   await attempt.save()
   if (attempt.status === 'graded') {
