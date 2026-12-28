@@ -27,3 +27,33 @@
   .messages-has-active .conversation-back { display: inline-grid; }
 }
 @media (min-width: 901px) and (max-width: 1180px) { .messages-workspace { grid-template-columns: 260px minmax(0, 1fr); } }
+
+/* Composer tools, contact groups, shared notes */
+.message-composer { align-items: flex-end; gap: 4px; }
+.message-composer .emoji-picker-toggle, .message-share-note { width: 38px; height: 38px; color: var(--muted); }
+.message-contact-search { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.message-contact-search input { flex: 1; min-height: 38px; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: max(13px, var(--fs-floor, 0px)); }
+.message-contact-group { display: grid; gap: 5px; }
+.message-contact-group + .message-contact-group { margin-top: 10px; }
+.message-contact-group h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; color: var(--muted); font-size: max(11px, var(--fs-floor, 0px)); font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.message-contact-group h3 span { padding: 0 6px; border-radius: 20px; background: var(--surface-2); font-weight: 600; }
+.message-contact-existing { color: var(--brand, #16a34a); font-size: max(11px, var(--fs-floor, 0px)); font-style: normal; font-weight: 600; white-space: nowrap; }
+.message-contact-none { margin: 10px 0; color: var(--muted); font-size: max(12px, var(--fs-floor, 0px)); text-align: center; }
+.message-contact-item:disabled { cursor: wait; opacity: .7; }
+.message-contact-item > span:nth-child(2) { min-width: 0; }
+.message-contact-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-note-icon { display: grid; flex: 0 0 auto; width: 36px; height: 36px; place-items: center; border-radius: 9px; color: var(--blue); background: var(--blue-soft); }
+.message-bubble-note { width: min(320px, 100%); }
+.message-note-card { display: flex; width: 100%; align-items: flex-start; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; color: inherit; background: var(--surface); text-align: left; cursor: pointer; }
+.message-note-card:hover { border-color: var(--blue); }
+.message-note-card > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.message-note-card b { color: var(--ink); font-size: max(13px, var(--fs-floor, 0px)); }
+.message-note-card small { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: max(12px, var(--fs-floor, 0px)); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.message-note-card em { color: var(--blue); font-size: max(11px, var(--fs-floor, 0px)); font-style: normal; font-weight: 600; }
+.message-bubble-note > p { margin-top: 6px !important; }
+.message-note-modal { display: flex; width: min(720px, calc(100vw - 24px)); max-height: min(88vh, 860px); flex-direction: column; gap: 12px; padding: 18px; }
+.message-note-modal .panel-heading h2 { margin: 5px 0; font-size: 18px; }
+.message-note-modal .panel-heading p { margin: 0; color: var(--muted); font-size: max(12px, var(--fs-floor, 0px)); }
+.message-note-content { min-height: 0; flex: 1; padding: 14px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.message-note-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 560px) { .message-send-label { display: none; } .message-composer .button-primary { min-width: 42px; } .message-composer { padding: 8px; } }

@@ -5,7 +5,7 @@ import { getExistingReferences } from '../services/referenceValidation.service.j
 const notificationTypes = [
   'new_lesson', 'new_assignment', 'assignment_deadline', 'assignment_submitted',
   'assignment_graded', 'new_quiz', 'quiz_completed', 'quiz_results_released',
-  'new_message', 'system_announcement',
+  'new_message', 'system_announcement', 'announcement_comment',
 ]
 
 const notificationSchema = new mongoose.Schema({
@@ -14,7 +14,7 @@ const notificationSchema = new mongoose.Schema({
   type: { type: String, enum: notificationTypes, required: true },
   title: { type: String, trim: true, required: true, maxlength: 160 },
   message: { type: String, trim: true, required: true, maxlength: 2000 },
-  relatedEntityType: { type: String, enum: ['lesson', 'assignment', 'quiz', 'conversation', 'message', 'system'], default: null },
+  relatedEntityType: { type: String, enum: ['lesson', 'assignment', 'quiz', 'conversation', 'message', 'system', 'announcement'], default: null },
   relatedEntityId: { type: mongoose.Schema.Types.ObjectId, default: null },
   isRead: { type: Boolean, default: false, index: true },
   readAt: { type: Date, default: null },

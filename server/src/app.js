@@ -9,6 +9,7 @@ import healthRoutes from './routes/health.routes.js'
 import authRoutes from './routes/auth.routes.js'
 import publicAcademicRoutes from './routes/publicAcademic.routes.js'
 import adminRoutes from './routes/admin.routes.js'
+import announcementRoutes from './routes/announcements.routes.js'
 import teachingRoutes from './routes/teaching.routes.js'
 import learningRoutes from './routes/learning.routes.js'
 import profileRoutes from './routes/profile.routes.js'
@@ -56,6 +57,7 @@ app.use(rateLimit({
 app.use('/api/health', healthRoutes)
 app.use('/api/auth', authRoutes)
 app.use('/api/academic', publicAcademicRoutes)
+app.use('/api/announcements', announcementRoutes)
 app.use('/api', adminRoutes)
 app.use('/api/teacher', teachingRoutes)
 app.use(notesPath, notesRoutes)

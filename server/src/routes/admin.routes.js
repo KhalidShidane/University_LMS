@@ -29,7 +29,6 @@ import { exportAuditLogs, getAuditLog, getSystemHealth, getSystemSettings, listA
 import { recordAudit } from '../services/auditLog.service.js'
 import { assignCourseTeacher, createAdminCourse, deleteAdminCourse, updateAdminCourse, getCourseCover, listAdminCourses, updateAdminCourseStatus, updateCourseStudent } from '../controllers/courses.controller.js'
 import { downloadAcademicTemplate, importAcademicRows } from '../controllers/academicImport.controller.js'
-import { createAnnouncement, listAnnouncements } from '../controllers/announcements.controller.js'
 import { getEmailStatus, testAndResumeEmail } from '../controllers/emailAdmin.controller.js'
 
 const router = Router()
@@ -49,8 +48,6 @@ function auditAdminMutation(req, res, next) {
   return next()
 }
 const protect = (handler) => [...adminOnly, auditAdminMutation, asyncHandler(handler)]
-router.get('/announcements', requireAuth, requireRole('admin', 'teacher', 'student'), asyncHandler(listAnnouncements))
-router.post('/announcements', ...adminOnly, auditAdminMutation, asyncHandler(createAnnouncement))
 const protectType = (type, handler) => [...adminOnly, auditAdminMutation, (req, res, next) => {
   req.params.type = type
   return asyncHandler(handler)(req, res, next)

@@ -9,6 +9,16 @@ const messageSchema = new mongoose.Schema({
   messageText: { type: String, trim: true, required: true, minlength: 1, maxlength: 5000 },
   isRead: { type: Boolean, default: false, index: true },
   readAt: { type: Date, default: null },
+  // A copy of a student's note shared in the chat, so later edits or deletes of the original do not change it.
+  sharedNote: {
+    type: new mongoose.Schema({
+      title: { type: String, trim: true, maxlength: 200, default: '' },
+      content: { type: mongoose.Schema.Types.Mixed, default: null },
+      contentText: { type: String, default: '' },
+      wordCount: { type: Number, default: 0, min: 0 },
+    }, { _id: false, minimize: false }),
+    default: undefined,
+  },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false })
 
 messageSchema.index({ conversationId: 1, createdAt: -1 })

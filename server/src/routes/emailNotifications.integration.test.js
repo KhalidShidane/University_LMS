@@ -147,7 +147,7 @@ test('email notifications: events, recipients, queue, quota, retries, reminders,
     assert.equal(await EmailJob.countDocuments({ dedupeKey: /^announcement/ }), 0, 'no audience chosen: in-app only')
     assert.equal((await announce({ title: 'Bad', message: 'x', emailAudience: 'class', emailTarget: 'nope' })).status, 400)
     assert.equal((await announce({ title: 'Bad', message: 'x', emailAudience: 'everyone' })).status, 400)
-    assert.equal((await request('/announcements', { method: 'POST', headers: { cookie: teacherCookie }, body: JSON.stringify({ title: 'T', message: 'x', emailAudience: 'all_students' }) })).status, 403, 'only admins can announce')
+    assert.equal((await request('/announcements', { method: 'POST', headers: { cookie: teacherCookie }, body: JSON.stringify({ title: 'T', message: 'x', emailAudience: 'all_students' }) })).status, 400, 'teachers post only to classes they choose, never by email to all students')
     assert.equal((await announce({ title: 'Beta field trip', message: 'Bring water.', emailAudience: 'class', emailTarget: String(classB._id) })).status, 201)
     await wait(300)
     assert.deepEqual(await recipients('announcement'), ['beta.bashir@example.edu'])

@@ -1,0 +1,9 @@
+.emoji-picker { position: relative; display: inline-flex; flex: 0 0 auto; }
+.emoji-picker-toggle { color: var(--muted); }
+.emoji-picker-panel { position: absolute; bottom: calc(100% + 6px); z-index: 40; display: grid; gap: 8px; width: min(300px, calc(100vw - 32px)); max-height: 280px; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 30px rgb(15 23 42 / 16%); }
+.emoji-picker-start { left: 0; }
+.emoji-picker-end { right: 0; }
+.emoji-picker-group small { display: block; margin-bottom: 4px; color: var(--muted); font-size: max(11px, var(--fs-floor, 0px)); font-weight: 600; }
+.emoji-picker-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+.emoji-picker-group button { display: grid; height: 34px; place-items: center; border: 0; border-radius: 6px; background: transparent; font-size: 20px; line-height: 1; cursor: pointer; }
+.emoji-picker-group button:hover, .emoji-picker-group button:focus-visible { background: var(--surface-2); }
