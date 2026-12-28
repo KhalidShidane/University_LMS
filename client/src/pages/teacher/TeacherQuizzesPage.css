@@ -63,3 +63,31 @@
   .teacher-quiz-card .teacher-quiz-actions > * { width: 100%; min-width: 0; justify-content: center; padding: 0 8px; }
   .teacher-quiz-card .teacher-quiz-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* Schedule: open and close times */
+.quiz-schedule { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.quiz-schedule legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--ink); font-size: max(13px, var(--fs-floor, 0px)); font-weight: 650; }
+.quiz-schedule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.quiz-schedule-fields label { display: grid; gap: 6px; color: var(--ink-2); font-size: max(11px, var(--fs-floor, 0px)); font-weight: 600; }
+.quiz-schedule small { color: var(--muted); font-size: max(12px, var(--fs-floor, 0px)); line-height: 1.45; }
+.teacher-quiz-classes { font-weight: 600; color: var(--ink-2); }
+
+/* Attempts: one line per student, answers open on their own page */
+.quiz-attempt-table { display: grid; gap: 8px; overflow: auto; padding: 12px 2px; }
+.quiz-attempt-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.quiz-attempt-line .status-pill { justify-self: start; }
+.quiz-attempt-line strong { text-align: right; color: var(--ink); font-size: max(14px, var(--fs-floor, 0px)); }
+.quiz-attempt-line .button-secondary { white-space: nowrap; }
+.quiz-attempt-line-flag { display: inline-flex !important; align-items: center; gap: 4px; color: #b45309 !important; }
+.quiz-attempt-back { margin: 0 0 6px -8px; }
+.quiz-attempt-detail-heading { align-items: flex-start; }
+.quiz-attempt-detail-score { display: flex; align-items: center; gap: 10px; }
+.quiz-attempt-detail-score strong { color: var(--ink); font-size: 18px; }
+.quiz-attempt-detail .quiz-attempt-row { grid-template-columns: minmax(0, 1fr); border: 0; padding: 0; }
+@media (max-width: 600px) {
+  .quiz-schedule-fields { grid-template-columns: minmax(0, 1fr); }
+  .quiz-attempt-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .quiz-attempt-line .quiz-attempt-student { grid-column: 1 / -1; }
+  .quiz-attempt-line .button-secondary { grid-column: 1 / -1; justify-content: center; }
+  .quiz-attempt-detail-heading { flex-wrap: wrap; }
+}

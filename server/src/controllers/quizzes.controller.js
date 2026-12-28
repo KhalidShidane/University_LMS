@@ -416,7 +416,11 @@ const isFinished = (attempt) => ['submitted', 'auto_submitted', 'graded', 'expir
 /** Correct answers are shown to the student: released by the teacher, or right after finishing. */
 // Submitted by the system because the student left the quiz screen: the questions stay closed to them.
 const closedForLeaving = (attempt) => attempt.autoSubmitReason === 'leaves'
-const answersReleased = (quiz, attempt) => !closedForLeaving(attempt) && (Boolean(quiz.showResults) || (Boolean(quiz.instantReview) && isFinished(attempt)))
+// A quiz with an end time keeps its questions closed until that time, so students who finish
+// early cannot pass the answers on; then every student's review opens together.
+const beforeEnd = (quiz, now = new Date()) => Boolean(quiz.dueDate) && now < new Date(quiz.dueDate)
+const reviewOpen = (quiz, attempt) => isFinished(attempt) && !closedForLeaving(attempt) && (Boolean(quiz.showResults) || !beforeEnd(quiz))
+const answersReleased = (quiz, attempt) => !closedForLeaving(attempt) && (Boolean(quiz.showResults) || (isFinished(attempt) && (quiz.dueDate ? !beforeEnd(quiz) : Boolean(quiz.instantReview))))
 
 function scoreAvailableToStudent(quiz, attempt) {
   // With instant review the score shows at once; written answers still waiting are marked pending.
@@ -521,6 +525,7 @@ export async function listStudentQuizzesV2(req, res) {
     const history = (grouped.get(String(quiz._id)) || []).map((attempt) => {
       const item = safeAttempt(attempt)
       item.scoreAvailable = scoreAvailableToStudent(quiz, attempt)
+      item.reviewOpen = reviewOpen(quiz, attempt)
       if (!item.scoreAvailable) { item.score = null; item.maxScore = null }
       return item
     })
@@ -709,7 +714,7 @@ export async function submitStudentQuizAttempt(req, res) {
   const output = safeAttempt(attempt)
   const resultsReleased = scoreAvailableToStudent(quiz, attempt)
   if (!resultsReleased) { output.score = null; output.maxScore = null }
-  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: answersReleased(quiz, attempt) })
+  return res.json({ success: true, attempt: output, resultsReleased, detailsReleased: answersReleased(quiz, attempt), reviewOpen: reviewOpen(quiz, attempt), reviewOpensAt: quiz.dueDate || null })
 }
 
 export async function getStudentQuizResult(req, res) {
@@ -719,6 +724,11 @@ export async function getStudentQuizResult(req, res) {
   const detailsReleased = answersReleased(quiz, attempt)
   const result = safeAttempt(attempt, { withAnswers: detailsReleased })
   const questions = attemptQuestions(quiz, attempt)
+  // Before the end time the student sees the score only, not the questions.
+  if (beforeEnd(quiz) && !quiz.showResults) {
+    result.questions = []
+    return res.json({ success: true, released: true, detailsReleased: false, reviewOpensAt: quiz.dueDate, result })
+  }
   if (detailsReleased) {
     result.questions = questions.map((question) => {
       const answer = attempt.answers.find((item) => String(item.question) === String(question._id))
@@ -738,6 +748,7 @@ export async function getStudentQuizReview(req, res) {
   if (isActive(attempt)) attempt = await expireIfNeeded(quiz, attempt)
   if (isActive(attempt)) fail(409, 'Submit this quiz before reviewing it')
   if (closedForLeaving(attempt)) fail(403, 'This quiz was submitted by the system because you left the quiz screen, so its questions cannot be reviewed. Ask your teacher if it should be reopened.')
+  if (!reviewOpen(quiz, attempt)) fail(403, 'The review opens for everyone when the quiz ends.')
   const detailsReleased = answersReleased(quiz, attempt)
   const scoreReleased = scoreAvailableToStudent(quiz, attempt)
   // Options are shown in their original order here, with the original option the student chose.

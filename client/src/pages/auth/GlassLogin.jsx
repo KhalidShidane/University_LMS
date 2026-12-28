@@ -62,13 +62,13 @@ export default function GlassLogin({ form, update, busy, onSubmit }) {
       <section className="glass-login-stage" aria-labelledby="glass-login-title">
         <img className="glass-login-crest" src="/logo.png" alt="Hormuud University logo" />
         <h1 id="glass-login-title">Learning Portal</h1>
-        <p className="glass-login-subtitle">Sign in with your university email</p>
+        <p className="glass-login-subtitle">Sign in with your email</p>
 
         <form className="glass-login-form" onSubmit={submit}>
           <label className="glass-field">
-            <span className="glass-visually-hidden">University email</span>
+            <span className="glass-visually-hidden">Email</span>
             <Mail size={19} aria-hidden="true" />
-            <input type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={(event) => update('email', event.target.value)} placeholder="University email" />
+            <input type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={(event) => update('email', event.target.value)} placeholder="Email" />
           </label>
           <label className="glass-field glass-field-password">
             <span className="glass-visually-hidden">Password</span>

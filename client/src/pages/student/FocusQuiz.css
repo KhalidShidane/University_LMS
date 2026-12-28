@@ -121,3 +121,7 @@
   .quiz-confirm-actions > button svg { display: none; }
   .quiz-confirm-actions > button { overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* No selecting, highlighting or copying question text while the quiz is open (typing answers still works). */
+.student-active-quiz.fq, .student-active-quiz.fq * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.student-active-quiz.fq :is(input, textarea) { -webkit-user-select: text; user-select: text; }

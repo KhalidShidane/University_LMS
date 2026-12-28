@@ -1,3 +1,4 @@
+import PasswordInput from './PasswordInput.jsx'
 import { useState } from 'react'
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -43,9 +44,9 @@ export default function AccountSecurityPanel({ email }) {
       <button type="button" className="button-secondary" onClick={() => { setNotice(''); setMode('email') }}><Mail size={15} /> Change email</button>
     </div>}
     {mode === 'password' && <form className="two-factor-setup" onSubmit={savePassword}>
-      <label>Current password<input type="password" required autoFocus autoComplete="current-password" value={form.currentPassword} onChange={update('currentPassword')} /></label>
-      <label>New password<input type="password" required minLength={MIN_PASSWORD} maxLength={72} autoComplete="new-password" value={form.newPassword} onChange={update('newPassword')} /></label>
-      <label>Confirm new password<input type="password" required minLength={MIN_PASSWORD} maxLength={72} autoComplete="new-password" value={form.confirmPassword} onChange={update('confirmPassword')} /></label>
+      <label>Current password<PasswordInput required autoFocus autoComplete="current-password" value={form.currentPassword} onChange={(value) => setForm((current) => ({ ...current, currentPassword: value }))} /></label>
+      <label>New password<PasswordInput required minLength={MIN_PASSWORD} maxLength={72} value={form.newPassword} onChange={(value) => setForm((current) => ({ ...current, newPassword: value }))} onSuggest={(value) => setForm((current) => ({ ...current, newPassword: value, confirmPassword: value }))} /></label>
+      <label>Confirm new password<PasswordInput required minLength={MIN_PASSWORD} maxLength={72} value={form.confirmPassword} onChange={(value) => setForm((current) => ({ ...current, confirmPassword: value }))} /></label>
       <p className="two-factor-muted">At least {MIN_PASSWORD} characters. Other devices signed in to your account will be signed out.</p>
       <div className="two-factor-actions"><button type="button" className="button-secondary" onClick={close} disabled={busy}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button></div>
     </form>}

@@ -194,6 +194,33 @@ test('question banks give each student their own questions, count leaves, and le
       await new Promise((resolve) => { setTimeout(resolve, 3100) })
     }
     assert.equal((await asStudent(1, `/student/attempts/${leaver.attempt.id}/review`)).status, 403)
+
+    // Scheduled quiz: it cannot start before its open time.
+    const later = (await (await asTeacher('/teacher/quizzes', { method: 'POST', body: JSON.stringify({ title: 'Later', classId: classOne._id, durationMinutes: 30, status: 'published', startDate: new Date(Date.now() + 3_600_000).toISOString(), endDate: new Date(Date.now() + 5_400_000).toISOString(), questions: [{ questionType: 'true_false', questionText: 'Later?', correctAnswer: true, marks: 1 }] }) })).json()).quiz
+    assert.equal((await asStudent(2, `/student/quizzes/${later._id}/start`, { method: 'POST' })).status, 403)
+
+    // Before the close time a student who finished sees the score only; the review opens for everyone at the close time.
+    const closesAt = Date.now() + 4000
+    const timed = (await (await asTeacher('/teacher/quizzes', { method: 'POST', body: JSON.stringify({ title: 'Timed', classId: classOne._id, durationMinutes: 5, status: 'published', instantReview: true, startDate: new Date(Date.now() - 60_000).toISOString(), endDate: new Date(closesAt).toISOString(), questions: [{ questionType: 'true_false', questionText: 'Water is wet', correctAnswer: true, marks: 2 }] }) })).json()).quiz
+    const timedStart = await (await asStudent(2, `/student/quizzes/${timed._id}/start`, { method: 'POST' })).json()
+    const timedQuestion = timedStart.quiz.questions[0]
+    await asStudent(2, `/student/attempts/${timedStart.attempt.id}/answers`, { method: 'PUT', body: JSON.stringify({ answers: [{ questionId: timedQuestion.id, selectedOption: timedQuestion.options.indexOf('True') }] }) })
+    const timedSubmit = await (await asStudent(2, `/student/attempts/${timedStart.attempt.id}/submit`, { method: 'POST' })).json()
+    assert.equal(timedSubmit.reviewOpen, false)
+    assert.equal(timedSubmit.detailsReleased, false)
+    assert.equal(timedSubmit.attempt.score, 2)
+    const early = await (await asStudent(2, `/student/attempts/${timedStart.attempt.id}/result`)).json()
+    assert.equal(early.result.score, 2)
+    assert.deepEqual(early.result.questions, [])
+    assert.equal((await asStudent(2, `/student/attempts/${timedStart.attempt.id}/review`)).status, 403)
+    const timedListed = (await (await asStudent(2, "/student/quizzes")).json()).quizzes.find((quiz) => quiz._id === timed._id)
+    assert.equal(timedListed.attempt.reviewOpen, false)
+    await new Promise((resolve) => { setTimeout(resolve, Math.max(0, closesAt - Date.now()) + 300) })
+    const afterEnd = await asStudent(2, `/student/attempts/${timedStart.attempt.id}/review`)
+    assert.equal(afterEnd.status, 200)
+    const afterReview = await afterEnd.json()
+    assert.equal(afterReview.detailsReleased, true)
+    assert.equal(afterReview.questions[0].result, 'correct')
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
     if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()

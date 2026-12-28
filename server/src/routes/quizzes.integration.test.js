@@ -119,9 +119,8 @@ test('quizzes enforce class access, server timers, answer privacy, grading, and 
     assert.equal(marksOnly.released, true)
     assert.equal(marksOnly.detailsReleased, false)
     assert.equal(marksOnly.result.score, 7)
-    assert.equal(marksOnly.result.questions[2].marksAwarded, 4)
-    assert.equal('textAnswer' in marksOnly.result.questions[2], false)
-    assert.equal('feedback' in marksOnly.result.questions[2], false)
+    // Before the quiz end time the student gets the score only, no questions.
+    assert.deepEqual(marksOnly.result.questions, [])
     const releaseResponse = await teacherRequest(`/teacher/quizzes/${created._id}/results`, { method: 'PATCH', body: JSON.stringify({ showResults: true }) })
     assert.equal(releaseResponse.status, 200, JSON.stringify(await releaseResponse.clone().json()))
     const released = await (await studentRequest(`/student/attempts/${started.attempt.id}/result`)).json()

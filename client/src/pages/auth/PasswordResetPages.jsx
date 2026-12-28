@@ -1,3 +1,4 @@
+import { suggestPassword } from '../../utils/password.js'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, Mail, MailCheck, XCircle } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -86,7 +87,7 @@ export function ResetPasswordPage() {
   return <GlassCardPage icon={<KeyRound size={30} />} title="Choose a new password" text="Use at least 8 characters. You will be signed out of all other devices." note={NOTE}>
     <form className="glass-form" onSubmit={submit}>
       <label className="glass-label">New password
-        <span className="glass-field glass-field-password"><LockKeyhole size={18} aria-hidden="true" /><input type={show ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="8–72 characters" /><button type="button" className="glass-icon-button" onClick={() => setShow((value) => !value)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></span>
+        <span className="glass-field glass-field-password"><LockKeyhole size={18} aria-hidden="true" /><input type={show ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="8–72 characters" /><button type="button" className="glass-suggest" onClick={() => { const value = suggestPassword(); setPassword(value); setConfirm(value); setShow(true) }} title="Suggest a strong password">Suggest</button><button type="button" className="glass-icon-button" onClick={() => setShow((value) => !value)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></span>
       </label>
       <label className="glass-label">Confirm new password
         <span className="glass-field"><LockKeyhole size={18} aria-hidden="true" /><input type={show ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={confirm} onChange={(event) => setConfirm(event.target.value)} placeholder="Type it again" /></span>
